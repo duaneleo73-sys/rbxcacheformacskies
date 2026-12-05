@@ -151,7 +151,7 @@ mod tests {
         let name = bundle_name("neotokyo");
         assert!(name.starts_with("rbxcache-skies-metal-") && name.ends_with("-neotokyo.zip"));
         assert!(name.contains(env!("CARGO_PKG_VERSION")));
-        assert!(bundle_url("aurora").starts_with("https://github.com/PirxcyFinal/rbxcache/releases/download/v"));
+        assert!(bundle_url("aurora").starts_with(&format!("https://github.com/{REPO}/releases/download/v")));
     }
 
     #[test]
