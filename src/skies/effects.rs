@@ -148,6 +148,19 @@ pub fn blood_moon() -> EffectSrc {
     }
 }
 
+/// A stormy night: heavy cloud rolling over, the moon glowing through it and sheet lightning
+/// flickering inside.
+pub fn moon_storm() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/moonstorm_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/moonstorm_effect.hlsl").to_string(),
+        vertex: None,
+        // SIZE scales the moon, CLOUDS how much of the sky the cloud covers, LIGHTNING the
+        // flashes, LEVEL the whole sky.
+        defaults: map(&[("SIZE", 1.0), ("CLOUDS", 1.0), ("LIGHTNING", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
 pub fn gif(path: &Path) -> Result<EffectSrc> {
     gif::make(path)
 }

@@ -47,6 +47,7 @@ pub enum Effect {
     SunsetOcean,
     Synthwave,
     BloodMoon,
+    MoonStorm,
     Gif,
     Off,
 }
@@ -65,6 +66,7 @@ impl Effect {
             Effect::SunsetOcean => "Sunset Ocean",
             Effect::Synthwave => "Synthwave",
             Effect::BloodMoon => "Blood Moon",
+            Effect::MoonStorm => "Moonlit Storm",
             Effect::Gif => "GIF",
             Effect::Off => "Off",
         }
@@ -72,7 +74,7 @@ impl Effect {
 
     /// The skies on the Skies page, in the order they are shown: the best looking first, then
     /// the ones still being worked on.
-    pub const OFFERED: [Effect; 11] = [
+    pub const OFFERED: [Effect; 12] = [
         Effect::NeoTokyo,
         Effect::Aurora,
         Effect::Synthwave,
@@ -84,6 +86,7 @@ impl Effect {
         Effect::ShootingStars,
         Effect::Lanterns,
         Effect::SunsetOcean,
+        Effect::MoonStorm,
     ];
 
     /// Whether the sky is one of the best looking; the rest are marked as work in progress.
@@ -110,6 +113,7 @@ impl Effect {
             Effect::SunsetOcean => "sunsetocean",
             Effect::Synthwave => "synthwave",
             Effect::BloodMoon => "bloodmoon",
+            Effect::MoonStorm => "moonstorm",
             Effect::Gif => "gif",
             Effect::Off => "off",
         }
@@ -180,6 +184,7 @@ pub(super) fn effect_source(effect: Effect, gif: Option<&Path>) -> Result<effect
         Effect::SunsetOcean => effects::sunset_ocean(),
         Effect::Synthwave => effects::synthwave(),
         Effect::BloodMoon => effects::blood_moon(),
+        Effect::MoonStorm => effects::moon_storm(),
         Effect::Gif => match gif {
             Some(path) => effects::gif(path)?,
             None => bail!("Pick a GIF file first"),
@@ -414,6 +419,7 @@ mod tests {
             ("sunsetocean", super::effects::sunset_ocean()),
             ("synthwave", super::effects::synthwave()),
             ("bloodmoon", super::effects::blood_moon()),
+            ("moonstorm", super::effects::moon_storm()),
         ] {
             super::d3d::compile(&super::effects::classic_vertex_source(&src), "main", "vs_5_0").unwrap_or_else(|e| panic!("{effect} SkyVS: {e:#}"));
             for name in names {
@@ -443,6 +449,7 @@ mod tests {
             ("sunsetocean", super::effects::sunset_ocean()),
             ("synthwave", super::effects::synthwave()),
             ("bloodmoon", super::effects::blood_moon()),
+            ("moonstorm", super::effects::moon_storm()),
         ] {
             let edited = super::pack::rebuild(&original, &src).unwrap_or_else(|e| panic!("{name}: {e:#}"));
             assert!(edited.len() > original.len(), "{name}");

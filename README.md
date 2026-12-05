@@ -89,6 +89,7 @@ as those that draw the classic sky, such as Rivals.
 | Aurora | Sakura |
 | Synthwave | Shooting Stars |
 | Blood Moon | Lantern Festival, Sunset Ocean |
+|  | Moonlit Storm |
 
 ![Every sky in rbxcache 1.2.0, labelled](docs/skies.jpg)
 
