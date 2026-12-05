@@ -1,19 +1,33 @@
-//! Animated skies: rebuild Roblox's Direct3D sky shaders entirely inside rbxcache.
+//! Animated skies: rebuild Roblox's sky shaders entirely inside rbxcache.
 //!
-//! Rain, snow, aurora and GIF effects compile with Windows' own d3dcompiler and
-//! are installed into every Roblox client on the machine. Experimental; works
-//! best on NVIDIA GPUs.
+//! On Windows the skies are Direct3D shaders, compiled with Windows' own d3dcompiler and
+//! installed into every Roblox client on the machine. On macOS they are Metal shaders: Apple's
+//! compiler is not something a player has, so they are compiled when a release is made and
+//! fetched as a prebuilt bundle (see `macos.rs`). The pack they go into is the same `RBXS`
+//! file on both. Experimental.
+//!
+//! Everything but the Direct3D compiler is built on every platform, so it is tested everywhere;
+//! on other systems [`apply`] says that skies are not available.
 
 #[cfg(windows)]
 mod d3d;
-#[cfg(windows)]
+mod dump;
 mod effects;
-#[cfg(windows)]
 mod gif;
-#[cfg(windows)]
 mod install;
-#[cfg(windows)]
+mod macos;
 mod pack;
+
+pub use dump::dump;
+
+/// Whether this system can apply skies.
+pub const SUPPORTED: bool = cfg!(any(windows, target_os = "macos"));
+
+/// The graphics API the skies are written for here, for the Skies page.
+pub const API: &str = if cfg!(target_os = "macos") { "Metal" } else { "Direct3D" };
+
+/// Said where a sky is asked for on a system that has none.
+const UNSUPPORTED: &str = "Skies are only available on Windows and macOS";
 
 use anyhow::{bail, Result};
 use serde::Deserialize;
@@ -82,9 +96,8 @@ impl Effect {
         self == Effect::NeoTokyo
     }
 
-    /// The name an applied sky is saved under. Skies are only applied on Windows.
-    #[cfg(windows)]
-    fn key(self) -> &'static str {
+    /// The name an applied sky is saved under.
+    pub(super) fn key(self) -> &'static str {
         match self {
             Effect::Rain => "rain",
             Effect::Snow => "snow",
@@ -117,14 +130,10 @@ pub fn compile_worker() -> Option<i32> {
 }
 
 pub fn state_path() -> Result<PathBuf> {
-    #[cfg(windows)]
-    {
-        Ok(install::store_dir()?.join("state.json"))
+    if !SUPPORTED {
+        bail!(UNSUPPORTED)
     }
-    #[cfg(not(windows))]
-    {
-        bail!("Skies are only available on Windows")
-    }
+    Ok(install::store_dir()?.join("state.json"))
 }
 
 pub fn load_state() -> Option<State> {
@@ -135,41 +144,92 @@ pub fn load_state() -> Option<State> {
 
 /// Lists every Roblox client that can receive a sky pack.
 pub fn list_clients() -> Result<String> {
-    #[cfg(windows)]
-    {
-        install::list_clients()
+    if !SUPPORTED {
+        bail!(UNSUPPORTED)
     }
-    #[cfg(not(windows))]
-    {
-        bail!("Skies are only available on Windows")
-    }
+    install::list_clients()
 }
 
 /// Applies `effect` to every Roblox client. For [`Effect::Gif`], `gif` must be set.
 pub fn apply(effect: Effect, gif: Option<&Path>) -> Result<String> {
-    #[cfg(not(windows))]
-    {
+    if !SUPPORTED {
         let _ = (effect, gif);
-        bail!("Skies are only available on Windows")
+        bail!(UNSUPPORTED)
     }
+    let started = std::time::Instant::now();
+    crate::log::write(&format!("--- sky: applying {} (rbxcache {})", effect.label(), env!("CARGO_PKG_VERSION")));
+    let result = apply_here(effect, gif);
+    match &result {
+        Ok(_) => crate::log::write(&format!("sky: {} done in {} ms", effect.label(), started.elapsed().as_millis())),
+        Err(e) => crate::log::write(&format!("sky: {} FAILED after {} ms: {e:#}", effect.label(), started.elapsed().as_millis())),
+    }
+    result
+}
+
+/// The HLSL for `effect`. For [`Effect::Gif`], `gif` must be set.
+pub(super) fn effect_source(effect: Effect, gif: Option<&Path>) -> Result<effects::EffectSrc> {
+    Ok(match effect {
+        Effect::Rain => effects::rain(),
+        Effect::Snow => effects::snow(),
+        Effect::Storm => effects::storm(),
+        Effect::Aurora => effects::aurora(),
+        Effect::Sakura => effects::sakura(),
+        Effect::NeoTokyo => effects::neo_tokyo(),
+        Effect::ShootingStars => effects::shooting_stars(),
+        Effect::Lanterns => effects::lanterns(),
+        Effect::SunsetOcean => effects::sunset_ocean(),
+        Effect::Synthwave => effects::synthwave(),
+        Effect::BloodMoon => effects::blood_moon(),
+        Effect::Gif => match gif {
+            Some(path) => effects::gif(path)?,
+            None => bail!("Pick a GIF file first"),
+        },
+        Effect::Off => bail!("turning the sky off has no shaders"),
+    })
+}
+
+/// Builds the pack for `effect` from Roblox's own. On Windows that compiles the HLSL; on a Mac
+/// the compiled shaders are in the shader cache already, or come in the sky's prebuilt bundle,
+/// which is fetched when the cache lacks them.
+fn rebuild_pack(original: &[u8], src: &effects::EffectSrc, effect: Effect) -> Result<Vec<u8>> {
+    let built = pack::rebuild(original, src);
     #[cfg(windows)]
     {
-        let started = std::time::Instant::now();
-        crate::log::write(&format!("--- sky: applying {} (rbxcache {})", effect.label(), env!("CARGO_PKG_VERSION")));
-        let result = apply_windows(effect, gif);
-        match &result {
-            Ok(_) => crate::log::write(&format!("sky: {} done in {} ms", effect.label(), started.elapsed().as_millis())),
-            Err(e) => crate::log::write(&format!("sky: {} FAILED after {} ms: {e:#}", effect.label(), started.elapsed().as_millis())),
+        let _ = effect;
+        built
+    }
+    #[cfg(not(windows))]
+    match built {
+        Err(e) if macos::is_missing(&e) => {
+            crate::log::write(&format!("sky: the shader cache lacks prebuilt shaders ({e:#})"));
+            let note = macos::fetch_bundle(effect.key())?;
+            crate::log::write(&format!("sky: {note}"));
+            pack::rebuild(original, src).map_err(|e| {
+                if macos::is_missing(&e) {
+                    anyhow::anyhow!(
+                        "the prebuilt {} sky does not match this version of rbxcache or this Roblox's shader pack ({e:#}). \
+                         Update rbxcache; if you already have, Roblox has changed its shaders and the sky needs a new release.",
+                        effect.label()
+                    )
+                } else {
+                    e
+                }
+            })
         }
-        result
+        other => other,
     }
 }
 
-#[cfg(windows)]
-fn apply_windows(effect: Effect, gif: Option<&Path>) -> Result<String> {
+fn apply_here(effect: Effect, gif: Option<&Path>) -> Result<String> {
     use crate::log::write as log;
-    if effect == Effect::Gif && gif.is_none() {
-        bail!("Pick a GIF file first");
+    if effect == Effect::Gif {
+        if gif.is_none() {
+            bail!("Pick a GIF file first");
+        }
+        // A GIF is turned into shader code on the spot, which needs Apple's compiler.
+        if cfg!(not(windows)) {
+            bail!("GIF skies are not available on macOS yet: they have to be compiled when they are made, and Apple's Metal compiler only comes with Xcode");
+        }
     }
     // Roblox holds its shader pack open, so a running client is closed, but only once the new
     // pack is ready: a sky that fails to build leaves the game running.
@@ -187,25 +247,11 @@ fn apply_windows(effect: Effect, gif: Option<&Path>) -> Result<String> {
         return Ok(install::remove_pack()? + note);
     }
     let step = std::time::Instant::now();
-    let src = match effect {
-        Effect::Rain => effects::rain(),
-        Effect::Snow => effects::snow(),
-        Effect::Storm => effects::storm(),
-        Effect::Aurora => effects::aurora(),
-        Effect::Sakura => effects::sakura(),
-        Effect::NeoTokyo => effects::neo_tokyo(),
-        Effect::ShootingStars => effects::shooting_stars(),
-        Effect::Lanterns => effects::lanterns(),
-        Effect::SunsetOcean => effects::sunset_ocean(),
-        Effect::Synthwave => effects::synthwave(),
-        Effect::BloodMoon => effects::blood_moon(),
-        Effect::Gif => effects::gif(gif.expect("checked"))?,
-        Effect::Off => unreachable!(),
-    };
+    let src = effect_source(effect, gif)?;
     log(&format!("effect source ready in {} ms", step.elapsed().as_millis()));
     let (path, original) = install::prepare_original()?;
     log(&format!("original pack {} ({} MB)", path.display(), original.len() / (1024 * 1024)));
-    let edited = pack::rebuild(&original, &src)?;
+    let edited = rebuild_pack(&original, &src, effect)?;
     log(&format!("rebuilt pack is {} MB", edited.len() / (1024 * 1024)));
     let note = close();
     Ok(install::install_pack(&edited, effect.key())? + note)

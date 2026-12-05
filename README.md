@@ -76,7 +76,7 @@ cached asset.
   reports whether Roblox read a replacement or wrote over it. Manual replacements
   are stored outside Roblox's cache and restored whenever Roblox overwrites them.
 
-### Skies (Windows)
+### Skies (Windows and macOS)
 
 The Skies tab replaces the sky in every game with an animated one, by
 rewriting the sky shaders in Roblox's shader pack. It covers stock Roblox,
@@ -96,8 +96,26 @@ A GIF of your own can be used as the sky too. Applying a sky closes Roblox
 if it is open; start it again and join a game with a visible sky. Turn off
 puts Roblox's own shaders back. Skies are experimental: they add shader work
 to every frame, work best on NVIDIA GPUs and can lower the frame rate. The
-first time a sky is applied its shaders are compiled, which takes up to about
-a minute and a half for Neo Tokyo; after that it is kept and applies at once.
+first time a sky is applied on Windows its shaders are compiled, which takes up
+to about a minute and a half for Neo Tokyo; after that it is kept and applies at
+once.
+
+**On a Mac** Roblox draws with Metal, and its sky shaders are Metal libraries
+in `Roblox.app/Contents/Resources/shaders/shaders_metal_osx.pack`. The skies work
+the same way, with these differences:
+
+- Apple's Metal compiler only comes with Xcode, so nothing is compiled on your
+  Mac. The sky shaders are compiled when a release is made (`rbxcache skies-dump`
+  and `tools/skies_metal.py`, run by the release workflow) and attached to the
+  release as one small zip per sky, `rbxcache-skies-metal-<version>-<sky>.zip`.
+  rbxcache downloads the zip for the sky you apply. To work offline, put the zip
+  in `~/Library/Application Support/rbxcache/skies/bundles/` first.
+- Only `Roblox.app` is patched (in `/Applications`, or in `~/Applications`).
+  macOS may ask you to let rbxcache change other apps, under System Settings >
+  Privacy & Security > App Management. Roblox puts its own shaders back when
+  it updates, so apply the sky again afterwards.
+- GIF skies are Windows only for now: a GIF is turned into shader code on the
+  spot, which needs the Metal compiler.
 
 ### No 3D model swapping or downloading
 

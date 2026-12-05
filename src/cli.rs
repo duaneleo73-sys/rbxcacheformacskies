@@ -209,6 +209,9 @@ pub enum Cmd {
     Accounts,
     /// Show what changed in each version
     Changelog,
+    /// Write the HLSL of every sky shader to a folder, for compiling the Metal skies at release time
+    #[command(hide = true)]
+    SkiesDump { output: PathBuf },
     /// Write the app icon as a PNG file
     #[command(hide = true)]
     Icon {
@@ -542,6 +545,10 @@ pub fn run(dir: &Path, idmap_path: &Path, cmd: Cmd) -> Result<()> {
         }
         Cmd::Changelog => {
             print_versions(&crate::changelog::bundled());
+            Ok(())
+        }
+        Cmd::SkiesDump { output } => {
+            println!("{}", crate::skies::dump(&output)?);
             Ok(())
         }
         Cmd::Icon { output, size } => {

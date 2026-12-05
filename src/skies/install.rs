@@ -6,13 +6,24 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-const PACK_NAME: &str = "shaders_d3d11.pack";
+/// Roblox's shader pack: Direct3D 11 bytecode on Windows, Metal libraries on macOS.
+#[cfg(windows)]
+pub(super) const PACK_NAME: &str = "shaders_d3d11.pack";
+#[cfg(not(windows))]
+pub(super) const PACK_NAME: &str = "shaders_metal_osx.pack";
+#[cfg(windows)]
 const ORIGINAL_NAME: &str = "shaders_d3d11.pack.original";
+#[cfg(not(windows))]
+const ORIGINAL_NAME: &str = "shaders_metal_osx.pack.original";
 const BACKUP_SUFFIX: &str = ".rbxcache.bak";
 
 #[derive(Clone, Debug)]
 pub struct Client {
     pub name: String,
+    /// What tells this install from the others of its kind in messages: the version folder on
+    /// Windows, the app's path on a Mac.
+    pub label: String,
+    /// The folder with `shaders` in it.
     pub install: PathBuf,
     pub mods: Option<PathBuf>,
 }
@@ -28,6 +39,7 @@ pub fn store_dir() -> Result<PathBuf> {
     Ok(path)
 }
 
+#[cfg(windows)]
 pub fn find_clients() -> Result<Vec<Client>> {
     let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else {
         bail!("LOCALAPPDATA is not set");
@@ -53,10 +65,55 @@ pub fn find_clients() -> Result<Vec<Client>> {
         installs.sort_by_key(|p| std::cmp::Reverse(p.metadata().and_then(|m| m.modified()).ok()));
         let mods = mods.map(|m| local.join(m));
         for install in installs {
-            found.push(Client { name: name.into(), install, mods: mods.clone() });
+            let label = install.file_name().and_then(|s| s.to_str()).unwrap_or("?").to_string();
+            found.push(Client { name: name.into(), label, install, mods: mods.clone() });
         }
     }
     Ok(found)
+}
+
+/// Roblox on a Mac is one app, `/Applications/Roblox.app` (or the same in the user's own
+/// Applications folder); it has no launcher with a mods folder, so the pack is changed in the
+/// app itself.
+#[cfg(target_os = "macos")]
+pub fn find_clients() -> Result<Vec<Client>> {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        bail!("HOME is not set");
+    };
+    Ok(clients_from_apps(super::macos::roblox_apps(Path::new("/Applications"), &home.join("Applications"))))
+}
+
+/// Skies are only built for Windows and macOS.
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn find_clients() -> Result<Vec<Client>> {
+    bail!("Skies are only available on Windows and macOS")
+}
+
+/// The clients for some `Roblox.app` bundles.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn clients_from_apps(apps: Vec<PathBuf>) -> Vec<Client> {
+    apps.into_iter()
+        .map(|app| Client { name: "Roblox".into(), label: app.display().to_string(), install: app.join("Contents").join("Resources"), mods: None })
+        .collect()
+}
+
+/// Writes a shader pack into a Roblox install.
+fn write_pack(path: &Path, bytes: &[u8]) -> Result<()> {
+    std::fs::write(path, bytes).map_err(|e| denied(e, path))
+}
+
+/// An error from changing the file at `path`; on a Mac, a refusal says how to allow it, since
+/// macOS keeps one app from changing another's files until the person agrees.
+fn denied(error: std::io::Error, path: &Path) -> anyhow::Error {
+    if cfg!(target_os = "macos") && error.kind() == std::io::ErrorKind::PermissionDenied {
+        anyhow::anyhow!(
+            "macOS did not let rbxcache change {} ({error}). Open System Settings > Privacy & Security > App Management, \
+             switch rbxcache on (Full Disk Access also works), quit rbxcache, open it again and try once more.",
+            path.display()
+        )
+    } else {
+        anyhow::anyhow!("writing {}: {error}", path.display())
+    }
 }
 
 pub fn list_clients() -> Result<String> {
@@ -142,15 +199,19 @@ pub fn install_pack(edited: &[u8], effect_name: &str) -> Result<String> {
         if !backup.is_file() {
             std::fs::copy(&target, &backup).ok();
         }
-        std::fs::write(&target, edited)?;
-        steps.push(format!("{} {} -> {}", client.name, client.install.file_name().and_then(|s| s.to_str()).unwrap_or("?"), target.display()));
+        write_pack(&target, edited)?;
+        steps.push(format!("{} {} -> {}", client.name, client.label, target.display()));
     }
 
     std::fs::write(store.join("state.json"), serde_json::to_string_pretty(&State { effect: effect_name.into() })?)?;
     steps.push(String::new());
     steps.push(format!("Applied '{effect_name}' to every Roblox client found."));
     steps.push("Close Roblox fully, start it again and join a game with a visible sky.".into());
-    steps.push("Experimental: works best on NVIDIA GPUs.".into());
+    if cfg!(windows) {
+        steps.push("Experimental: works best on NVIDIA GPUs.".into());
+    } else {
+        steps.push("Experimental: it adds shader work to every frame, so turn it off if the game stutters.".into());
+    }
     Ok(steps.join("\n"))
 }
 
@@ -180,19 +241,15 @@ pub fn remove_pack() -> Result<String> {
         let pack = client.install.join("shaders").join(PACK_NAME);
         let backup = PathBuf::from(format!("{}{BACKUP_SUFFIX}", pack.display()));
         if backup.is_file() {
-            std::fs::copy(&backup, &pack)?;
+            std::fs::copy(&backup, &pack).map_err(|e| denied(e, &pack))?;
             std::fs::remove_file(&backup)?;
-            steps.push(format!("restored {} {}", client.name, client.install.file_name().and_then(|s| s.to_str()).unwrap_or("?")));
+            steps.push(format!("restored {} {}", client.name, client.label));
         } else if let Some(original) = &original_bytes {
             if pack.is_file() {
                 let size = pack.metadata()?.len();
                 if size > original.len() as u64 + 10_000 {
-                    std::fs::write(&pack, original)?;
-                    steps.push(format!(
-                        "restored from saved original: {} {}",
-                        client.name,
-                        client.install.file_name().and_then(|s| s.to_str()).unwrap_or("?")
-                    ));
+                    write_pack(&pack, original)?;
+                    steps.push(format!("restored from saved original: {} {}", client.name, client.label));
                 }
             }
         }

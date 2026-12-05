@@ -1,6 +1,15 @@
 {
   "versions": [
     {
+      "version": "1.3.0",
+      "date": "2026-12-03",
+      "changes": [
+        "Skies on macOS. The skies are Metal shaders for Roblox.app, compiled when the release is made and downloaded as one small zip for the sky you apply, so Xcode is not needed. GIF skies stay Windows only for now.",
+        "On a Mac, Roblox is closed and its shader pack replaced inside Roblox.app; macOS may ask you to allow rbxcache under Privacy & Security > App Management the first time.",
+        "A damaged or cut-short shader pack is now reported rather than crashing the sky build."
+      ]
+    },
+    {
       "version": "1.2.0",
       "date": "2026-11-18",
       "changes": [

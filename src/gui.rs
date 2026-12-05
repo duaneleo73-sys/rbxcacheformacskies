@@ -3356,22 +3356,35 @@ impl App {
     }
 
     fn skies_page(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
-        self.page_header(ui, "Skies", "Animated weather, city, night, sunset, festival and moon skies, or a GIF, via Roblox's Direct3D shaders.");
+        let api = skies::API;
+        let about = if cfg!(target_os = "macos") {
+            format!("Animated weather, city, night, sunset, festival and moon skies, via Roblox's {api} shaders.")
+        } else {
+            format!("Animated weather, city, night, sunset, festival and moon skies, or a GIF, via Roblox's {api} shaders.")
+        };
+        self.page_header(ui, "Skies", &about);
         card(ui, self.entrance(ui.ctx(), 1), |ui| {
-            ui.colored_label(theme::WARN, "⚠ Experimental — works best on NVIDIA GPUs and can cause FPS drops.");
-            ui.add_space(4.0);
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(
-                        "These skies run extra shader work on every frame, so expect a lower frame rate, most on weaker or non-NVIDIA GPUs. \
-                         Turn it off here if the game stutters. Applying rewrites the sky shaders in every Roblox client on this PC \
-                         (stock Roblox, Voidstrap, Bloxstrap, Fishstrap) and closes Roblox if it is open; start it again and join a game \
-                         with a visible sky. Everything runs inside rbxcache.",
-                    )
-                    .color(theme::MUTED),
+            let (warning, details) = if cfg!(target_os = "macos") {
+                (
+                    "⚠ Experimental — adds shader work to every frame and can cause FPS drops.",
+                    "These skies run extra shader work on every frame, so expect a lower frame rate, most on older Macs. \
+                     Turn it off here if the game stutters. Applying rewrites the sky shaders inside Roblox.app, and closes Roblox if it is \
+                     open; start it again and join a game with a visible sky. The first time, macOS may ask you to let rbxcache change \
+                     other apps (System Settings > Privacy & Security > App Management). Roblox puts its own shaders back when it updates, \
+                     so apply the sky again after an update. The sky's shaders are prebuilt and downloaded from this rbxcache release.",
                 )
-                .wrap(),
-            );
+            } else {
+                (
+                    "⚠ Experimental — works best on NVIDIA GPUs and can cause FPS drops.",
+                    "These skies run extra shader work on every frame, so expect a lower frame rate, most on weaker or non-NVIDIA GPUs. \
+                     Turn it off here if the game stutters. Applying rewrites the sky shaders in every Roblox client on this PC \
+                     (stock Roblox, Voidstrap, Bloxstrap, Fishstrap) and closes Roblox if it is open; start it again and join a game \
+                     with a visible sky. Everything runs inside rbxcache.",
+                )
+            };
+            ui.colored_label(theme::WARN, warning);
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(egui::RichText::new(details).color(theme::MUTED)).wrap());
         });
 
         let busy = self.sky_job.is_some() || self.skybox_job.is_some() || self.busy().is_some();
@@ -3409,20 +3422,25 @@ impl App {
             }
             ui.add_space(8.0);
             ui.label(egui::RichText::new("GIF sky").size(14.0).strong());
-            ui.horizontal(|ui| {
-                let label = self
-                    .sky_gif
-                    .as_ref()
-                    .and_then(|p| p.file_name())
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| "No GIF chosen".into());
-                ui.label(egui::RichText::new(label).color(theme::MUTED));
-                if ui.add_enabled(!busy, egui::Button::new("Choose GIF…")).clicked() {
-                    actions.push(Action::SkyPickGif);
-                }
-                if ui.add_enabled(!busy && self.sky_gif.is_some(), primary_button("Apply GIF")).clicked() {
-                    actions.push(Action::SkyApply(SkyEffect::Gif));
-                }
+            if cfg!(target_os = "macos") {
+                ui.label(egui::RichText::new("GIF skies are not available on macOS yet: a GIF has to be compiled into a shader on the spot, which needs Apple's Xcode tools.").color(theme::MUTED).small());
+            }
+            ui.add_enabled_ui(!cfg!(target_os = "macos"), |ui| {
+                ui.horizontal(|ui| {
+                    let label = self
+                        .sky_gif
+                        .as_ref()
+                        .and_then(|p| p.file_name())
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "No GIF chosen".into());
+                    ui.label(egui::RichText::new(label).color(theme::MUTED));
+                    if ui.add_enabled(!busy, egui::Button::new("Choose GIF…")).clicked() {
+                        actions.push(Action::SkyPickGif);
+                    }
+                    if ui.add_enabled(!busy && self.sky_gif.is_some(), primary_button("Apply GIF")).clicked() {
+                        actions.push(Action::SkyApply(SkyEffect::Gif));
+                    }
+                })
             });
             ui.add_space(10.0);
             ui.label(egui::RichText::new("Rivals skyboxes").size(14.0).strong());
@@ -4654,7 +4672,15 @@ impl App {
                 fraction(self.skybox_progress),
             ))
         } else if self.sky_job.is_some() {
-            Some(("Updating sky shaders".into(), "Rebuilding Roblox's Direct3D sky pack and installing it on every client on this PC.".into(), None))
+            Some((
+                "Updating sky shaders".into(),
+                format!(
+                    "Rebuilding Roblox's {} sky pack and installing it{}.",
+                    skies::API,
+                    if cfg!(target_os = "macos") { " in Roblox.app" } else { " on every client on this PC" }
+                ),
+                None,
+            ))
         } else if self.loading.is_some() {
             let (done, total) = self.progress;
             let caption = if total > 0 { format!("Reading the Roblox cache  {done} / {total}") } else { "Opening the cache index".into() };

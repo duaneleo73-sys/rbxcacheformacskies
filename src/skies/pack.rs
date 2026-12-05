@@ -1,5 +1,12 @@
-//! Patch Roblox's shaders_d3d11.pack sky entries with rebuilt HLSL.
+//! Patch the sky entries of Roblox's shader pack with rebuilt shaders.
+//!
+//! Roblox's pack is the same `RBXS` file on every platform (`shaders_d3d11.pack` on Windows,
+//! `shaders_metal_osx.pack` on macOS); only the compiled code inside differs: Direct3D bytecode
+//! (`DXBC`) on Windows, Metal libraries (`MTLB`) on macOS. Everything here that reads and edits
+//! the pack is therefore shared; only the step that turns a sky's HLSL into compiled code is
+//! per platform.
 
+#[cfg(windows)]
 use super::d3d;
 use super::effects::{self, EffectSrc};
 use anyhow::{anyhow, bail, Result};
@@ -13,6 +20,18 @@ const NAME_TABLE: usize = 84;
 const NAME_SIZE: usize = 68;
 const RECORD_SIZE: usize = 64;
 const FEATURE_SIZE: usize = 65;
+
+/// What compiled shader code starts with in this platform's pack.
+#[cfg(windows)]
+const CODE_MAGIC: &[u8] = b"DXBC";
+#[cfg(not(windows))]
+const CODE_MAGIC: &[u8] = b"MTLB";
+
+/// The extension of this platform's compiled shaders in the shader cache.
+#[cfg(windows)]
+pub(super) const CODE_EXTENSION: &str = "dxbc";
+#[cfg(not(windows))]
+pub(super) const CODE_EXTENSION: &str = "mtlb";
 
 struct SkyRecord {
     pos: usize,
@@ -47,6 +66,9 @@ fn layout(data: &[u8]) -> Result<(Vec<String>, usize, usize)> {
     let records = u16::from_le_bytes(data[14..16].try_into().unwrap()) as usize;
     if magic != b"RBXS" || variants != 1 {
         bail!("not a shader pack this build knows (magic {magic:?}, variants {variants})");
+    }
+    if NAME_TABLE + names * NAME_SIZE > data.len() {
+        bail!("the shader pack is shorter than its tables say");
     }
     let mut name_list = Vec::with_capacity(names);
     for i in 0..names {
@@ -89,6 +111,15 @@ fn records_of(data: &[u8]) -> Result<Vec<(SkyRecord, bool)>> {
     Ok(out)
 }
 
+/// The distinct names of the pack's sky shaders.
+#[cfg(test)]
+pub(super) fn sky_names(data: &[u8]) -> Result<Vec<String>> {
+    let mut names: Vec<String> = sky_records(data)?.into_iter().map(|r| r.name).collect();
+    names.sort();
+    names.dedup();
+    Ok(names)
+}
+
 /// Whether the pack is one rbxcache rebuilt rather than Roblox's own. In Roblox's pack every
 /// shader's code lies inside the file in its first stretch, before the last of the others ends;
 /// a rebuild adds the new sky shaders after all of it.
@@ -98,19 +129,23 @@ pub fn is_rebuilt(data: &[u8]) -> Result<bool> {
     Ok(records.iter().any(|(r, sky)| *sky && r.offset > others_end))
 }
 
-fn compile_shader(name: &str, kind: u8, classic: bool, effect: &EffectSrc) -> Result<Option<Vec<u8>>> {
-    let started = std::time::Instant::now();
-    let (source, target) = match (kind == b'v', classic) {
+/// The HLSL for one sky shader of `effect`, and the target it is compiled for; `None` for a
+/// shader the effect leaves as Roblox has it. `vertex` is whether it is a vertex shader and
+/// `classic` whether it belongs to the classic sky.
+pub(super) fn shader_source(name: &str, vertex: bool, classic: bool, effect: &EffectSrc) -> Option<(String, &'static str)> {
+    Some(match (vertex, classic) {
         (true, true) => (effects::classic_vertex_source(effect), "vs_5_0"),
-        (true, false) => {
-            let Some(source) = effects::vertex_source(effect) else { return Ok(None) };
-            (source, "vs_5_0")
-        }
+        (true, false) => (effects::vertex_source(effect)?, "vs_5_0"),
         (false, true) => (effects::classic_pixel_source(name, effect), "ps_5_0"),
         (false, false) => (effects::pixel_source(name, effect), "ps_5_0"),
-    };
+    })
+}
+
+fn compile_shader(name: &str, kind: u8, classic: bool, effect: &EffectSrc) -> Result<Option<Vec<u8>>> {
+    let started = std::time::Instant::now();
+    let Some((source, target)) = shader_source(name, kind == b'v', classic, effect) else { return Ok(None) };
     let cached = cache_path(&source, target);
-    if let Some(code) = cached.as_ref().and_then(|path| std::fs::read(path).ok()).filter(|code| code.starts_with(b"DXBC")) {
+    if let Some(code) = cached.as_ref().and_then(|path| std::fs::read(path).ok()).filter(|code| code.starts_with(CODE_MAGIC)) {
         crate::log::write(&format!("reused {name} ({target}) from the shader cache: {} KB", code.len() / 1024));
         return Ok(Some(code));
     }
@@ -139,19 +174,24 @@ fn compile_shader(name: &str, kind: u8, classic: bool, effect: &EffectSrc) -> Re
 /// target, so building a sky again (after a Roblox update, or going back to one) skips the
 /// compiler, which takes seconds a shader for the bigger skies. Any change to a sky's HLSL
 /// changes the name, so a stale shader is never reused.
-fn cache_dir() -> Option<PathBuf> {
+pub(super) fn cache_dir() -> Option<PathBuf> {
     let dir = crate::protection::data_dir().ok()?.join("shader-cache");
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
 }
 
-fn cache_path(source: &str, target: &str) -> Option<PathBuf> {
+/// The name a compiled shader is kept under: a hash of its target and source. A prebuilt
+/// Metal bundle (see `macos.rs`) is made of files with these names.
+pub(super) fn cache_key(source: &str, target: &str) -> String {
     let mut hasher = Md5::new();
     hasher.update(target.as_bytes());
     hasher.update([0u8]);
     hasher.update(source.as_bytes());
-    let name: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    Some(cache_dir()?.join(format!("{name}.dxbc")))
+    hasher.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn cache_path(source: &str, target: &str) -> Option<PathBuf> {
+    Some(cache_dir()?.join(format!("{}.{CODE_EXTENSION}", cache_key(source, target))))
 }
 
 /// Keeps the shader cache under about 96 MB, dropping the shaders used longest ago first.
@@ -182,10 +222,12 @@ fn trim_cache() {
 
 /// The first argument a shader-compiling worker is started with: `rbxcache WORKER_FLAG <target>
 /// <in.hlsl> <out.dxbc>`.
+#[cfg(windows)]
 pub const WORKER_FLAG: &str = "--sky-compile-worker";
 
 /// Runs as a shader-compiling worker when started as one: compiles the HLSL file to the DXBC
 /// file and exits. `None` when this process is not a worker.
+#[cfg(windows)]
 pub fn worker_main() -> Option<i32> {
     let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
     if (args.len() != 5) || (args[1] != WORKER_FLAG) {
@@ -206,6 +248,7 @@ pub fn worker_main() -> Option<i32> {
 }
 
 /// Compiles HLSL, in a worker process where one can be started and in this process otherwise.
+#[cfg(windows)]
 fn compile_source(source: &str, target: &str) -> Result<Vec<u8>> {
     #[cfg(not(test))]
     if let Some(result) = compile_in_worker(source, target) {
@@ -214,12 +257,21 @@ fn compile_source(source: &str, target: &str) -> Result<Vec<u8>> {
     d3d::compile(source, "main", target)
 }
 
+/// On macOS nothing is compiled here: Apple's Metal compiler comes with Xcode, which a player
+/// should not need, so the sky shaders are compiled ahead of time and arrive as a prebuilt
+/// bundle named by the same hash (see `macos.rs`). A shader that is not in the shader cache
+/// is reported as missing, and the caller fetches the bundle and tries again.
+#[cfg(not(windows))]
+fn compile_source(source: &str, target: &str) -> Result<Vec<u8>> {
+    Err(anyhow::Error::new(super::macos::Missing { key: cache_key(source, target) }))
+}
+
 /// Compiles HLSL in a separate rbxcache process. d3dcompiler works partly one compile at a time
 /// within a process, so shaders compiled side by side each in its own process finish far sooner
 /// (measured on 18 Nov 2026: six at once about 3.7 times as fast as one after another, against
 /// about 2 times for six threads). `None` when no worker could be run, so the caller compiles
 /// in this process instead.
-#[cfg(not(test))]
+#[cfg(all(windows, not(test)))]
 fn compile_in_worker(source: &str, target: &str) -> Option<Result<Vec<u8>>> {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let exe = std::env::current_exe().ok()?;
@@ -255,8 +307,12 @@ type Compiled = Result<Option<Vec<u8>>>;
 /// Where a compiled shader was put in the pack: its offset, its size and its digest.
 type Placed = (usize, usize, [u8; 16]);
 
+/// Turns one sky shader of an effect into compiled code (or `None` to leave it as Roblox has it).
+/// The real one is [`compile_shader`]; a test can hand in another.
+pub(super) type CompileFn = fn(&str, u8, bool, &EffectSrc) -> Compiled;
+
 /// Compiles every shader in `jobs`, several at a time, and hands the results back in order.
-fn compile_all(jobs: &[&SkyRecord], effect: &EffectSrc) -> Vec<Compiled> {
+fn compile_all(jobs: &[&SkyRecord], effect: &EffectSrc, compile: CompileFn) -> Vec<Compiled> {
     let next = AtomicUsize::new(0);
     let results: Vec<Mutex<Option<Compiled>>> = jobs.iter().map(|_| Mutex::new(None)).collect();
     // Each compile runs in its own worker process (see `compile_in_worker`) and peaks at about
@@ -267,7 +323,7 @@ fn compile_all(jobs: &[&SkyRecord], effect: &EffectSrc) -> Vec<Compiled> {
             scope.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some(record) = jobs.get(i) else { break };
-                let result = compile_shader(&record.name, record.kind, record.classic, effect);
+                let result = compile(&record.name, record.kind, record.classic, effect);
                 *results[i].lock().unwrap() = Some(result);
             });
         }
@@ -277,6 +333,11 @@ fn compile_all(jobs: &[&SkyRecord], effect: &EffectSrc) -> Vec<Compiled> {
 
 /// Returns a new pack with the sky shaders rebuilt for `effect`.
 pub fn rebuild(original: &[u8], effect: &EffectSrc) -> Result<Vec<u8>> {
+    rebuild_with(original, effect, compile_shader)
+}
+
+/// [`rebuild`] with the compiling done by `compile`.
+pub(super) fn rebuild_with(original: &[u8], effect: &EffectSrc, compile: CompileFn) -> Result<Vec<u8>> {
     let mut data = original.to_vec();
     let records = sky_records(&data)?;
     // Each shader is built from its own name, which picks the variant; records that share a
@@ -284,7 +345,7 @@ pub fn rebuild(original: &[u8], effect: &EffectSrc) -> Result<Vec<u8>> {
     // added to the pack in the order they first appear, so the pack comes out the same.
     let mut seen = HashSet::new();
     let jobs: Vec<&SkyRecord> = records.iter().filter(|record| seen.insert((record.offset, record.name.clone()))).collect();
-    let compiled = compile_all(&jobs, effect);
+    let compiled = compile_all(&jobs, effect, compile);
     trim_cache();
     let mut built: HashMap<(usize, String), Option<Placed>> = HashMap::new();
     for (record, code) in jobs.iter().zip(compiled) {
@@ -317,4 +378,122 @@ pub fn rebuild(original: &[u8], effect: &EffectSrc) -> Result<Vec<u8>> {
         bail!("found no sky shader to change");
     }
     Ok(data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A fake compile: a shader whose effect leaves it alone stays Roblox's, every other gets
+    /// code that starts the way this platform's does.
+    fn stand_in(name: &str, kind: u8, classic: bool, effect: &EffectSrc) -> Compiled {
+        if shader_source(name, kind == b'v', classic, effect).is_none() {
+            return Ok(None);
+        }
+        let mut code = CODE_MAGIC.to_vec();
+        code.extend_from_slice(name.as_bytes());
+        Ok(Some(code))
+    }
+
+    /// A small shader pack laid out like Roblox's: the header, the names, the record table and
+    /// then each shader's blob (a 12-byte prefix and the code). Like Roblox's, it starts with
+    /// a shader that is not a sky one and ends with one, so the sky shaders lie in between.
+    fn synthetic_pack() -> Vec<u8> {
+        let names = ["VoxelBufferCopyCS", "SkyVS", "SkyFS", "AdvSkyVS", "AdvSkyFS", "SmoothClusterFS"];
+        let kinds = *b"cvpvpp";
+        let mut data = vec![0u8; NAME_TABLE];
+        data[0..4].copy_from_slice(b"RBXS");
+        data[6..8].copy_from_slice(&1u16.to_le_bytes());
+        data[12..14].copy_from_slice(&(names.len() as u16).to_le_bytes());
+        data[14..16].copy_from_slice(&(names.len() as u16).to_le_bytes());
+        for name in names {
+            let mut entry = [0u8; NAME_SIZE];
+            entry[..name.len()].copy_from_slice(name.as_bytes());
+            data.extend_from_slice(&entry);
+        }
+        let table = data.len();
+        let mut next = table + names.len() * RECORD_SIZE;
+        let mut blobs = Vec::new();
+        for (i, name) in names.iter().enumerate() {
+            let mut record = [0u8; RECORD_SIZE];
+            let blob: Vec<u8> = [vec![2u8, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], CODE_MAGIC.to_vec(), name.as_bytes().to_vec()].concat();
+            record[16..20].copy_from_slice(&(next as u32).to_le_bytes());
+            record[20..24].copy_from_slice(&(blob.len() as u32).to_le_bytes());
+            record[28] = kinds[i];
+            record[30..32].copy_from_slice(&(i as u16).to_le_bytes());
+            data.extend_from_slice(&record);
+            next += blob.len();
+            blobs.extend_from_slice(&blob);
+        }
+        data.extend_from_slice(&blobs);
+        data
+    }
+
+    #[test]
+    fn a_pack_is_read_and_its_sky_shaders_found() {
+        let pack = synthetic_pack();
+        assert_eq!(sky_names(&pack).unwrap(), ["AdvSkyFS", "AdvSkyVS", "SkyFS", "SkyVS"]);
+        assert!(!is_rebuilt(&pack).unwrap());
+        assert!(layout(&pack[..40]).is_err());
+    }
+
+    #[test]
+    fn only_the_sky_records_are_rewritten() {
+        let original = synthetic_pack();
+        let edited = rebuild_with(&original, &effects::rain(), stand_in).unwrap();
+        assert!(edited.len() > original.len());
+        assert!(is_rebuilt(&edited).unwrap());
+        assert!(edited[..NAME_TABLE] == original[..NAME_TABLE]);
+        let before = records_of(&original).unwrap();
+        let after = records_of(&edited).unwrap();
+        let others_end = before.iter().map(|(r, _)| r.offset).max().unwrap();
+        for ((old, sky), (new, _)) in before.iter().zip(&after) {
+            let same = original[old.pos..old.pos + RECORD_SIZE] == edited[new.pos..new.pos + RECORD_SIZE];
+            // No effect moves the advanced sky's vertices, so Roblox's stays.
+            if !*sky || old.name == "AdvSkyVS" {
+                assert!(same, "{} was changed", old.name);
+            } else {
+                assert!(!same, "{} was not changed", old.name);
+                assert!(edited[new.offset + 12..new.offset + 16] == *CODE_MAGIC, "{} has other code", old.name);
+                assert!(new.offset > others_end, "{} was not put after the others", old.name);
+            }
+        }
+        // What Roblox kept in front of each shader's code is carried over, with the globals bit set.
+        let old_vs = before.iter().find(|(r, _)| r.name == "SkyVS").unwrap().0.offset;
+        let new_vs = after.iter().find(|(r, _)| r.name == "SkyVS").unwrap().0.offset;
+        assert_eq!(edited[new_vs], 3);
+        assert!(edited[new_vs + 1..new_vs + 12] == original[old_vs + 1..old_vs + 12]);
+    }
+
+    /// With Roblox's real pack at `RBXCACHE_TEST_METAL_PACK` (the Mac's `shaders_metal_osx.pack`,
+    /// or Windows' `shaders_d3d11.pack`), every sky is rebuilt from it the same way.
+    #[test]
+    fn a_real_pack_is_rebuilt_for_every_sky_when_present() {
+        let Some(path) = std::env::var_os("RBXCACHE_TEST_METAL_PACK") else { return };
+        let original = std::fs::read(path).unwrap();
+        assert!(!is_rebuilt(&original).unwrap());
+        let before = records_of(&original).unwrap();
+        for effect in super::super::Effect::OFFERED {
+            let src = super::super::effect_source(effect, None).unwrap();
+            let edited = rebuild_with(&original, &src, stand_in).unwrap_or_else(|e| panic!("{}: {e:#}", effect.label()));
+            assert!(is_rebuilt(&edited).unwrap(), "{}", effect.label());
+            let after = records_of(&edited).unwrap();
+            let mut changed = 0;
+            for ((old, sky), (new, _)) in before.iter().zip(&after) {
+                if *sky && old.name != "AdvSkyVS" {
+                    changed += 1;
+                    assert!(edited[new.offset + 12..new.offset + 16] == *CODE_MAGIC, "{}", old.name);
+                } else {
+                    assert!(original[old.pos..old.pos + RECORD_SIZE] == edited[new.pos..new.pos + RECORD_SIZE], "{} was changed", old.name);
+                }
+            }
+            assert_eq!(changed, 15, "{}: the six classic pixel shaders, SkyVS and the eight advanced pixel shaders", effect.label());
+            // Everything of Roblox's own up to the first sky blob is untouched but for the record table.
+            let table_end = after.last().map(|(r, _)| r.pos + RECORD_SIZE).unwrap();
+            assert!(
+                edited[table_end..before.iter().map(|(r, _)| r.offset).min().unwrap().max(table_end)]
+                    == original[table_end..before.iter().map(|(r, _)| r.offset).min().unwrap().max(table_end)]
+            );
+        }
+    }
 }

@@ -620,6 +620,28 @@ pub fn close_player() -> bool {
     true
 }
 
+/// Closes the Roblox game client if it is open (Studio is left alone) and waits for it to
+/// exit. Returns whether a client was running.
+#[cfg(not(windows))]
+pub fn close_player() -> bool {
+    let running = || {
+        let names: &[&str] = if cfg!(target_os = "macos") { &["RobloxPlayer"] } else { &["sober", "Sober"] };
+        names.iter().any(|name| std::process::Command::new("pgrep").args(["-x", name]).output().is_ok_and(|o| o.status.success()))
+    };
+    if !running() {
+        return false;
+    }
+    close_roblox();
+    for _ in 0..40 {
+        if !running() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    true
+}
+
 /// Deletes `path`, retrying for a few seconds while another process still has it open.
 fn remove_when_free(path: &Path) -> std::io::Result<bool> {
     for attempt in 0.. {
