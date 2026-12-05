@@ -10,6 +10,9 @@
 //!
 //! The code here is plain file and network work, so it is built everywhere and tested anywhere.
 
+// Windows never fetches a Metal bundle, so most of this is unused there.
+#![cfg_attr(windows, allow(dead_code))]
+
 use anyhow::{bail, Context, Result};
 use std::fmt;
 use std::io::Read;
