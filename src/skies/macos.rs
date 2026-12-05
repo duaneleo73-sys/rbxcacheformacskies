@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// Where releases are published.
-const REPO: &str = "PirxcyFinal/rbxcache";
+const REPO: &str = "duaneleo73-sys/rbxcacheformacskies";
 
 /// A compiled sky shader that the shader cache does not have.
 #[derive(Debug)]
