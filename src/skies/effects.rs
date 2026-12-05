@@ -161,6 +161,39 @@ pub fn moon_storm() -> EffectSrc {
     }
 }
 
+/// A volcano erupting on the horizon: lava on the cone, a boiling ash column, embers in a smoky sky.
+pub fn volcano() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/volcano_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/volcano_effect.hlsl").to_string(),
+        vertex: None,
+        // SIZE scales the cone, ERUPTION the column of ash, EMBERS the sparks, LEVEL the whole sky.
+        defaults: map(&[("SIZE", 1.0), ("ERUPTION", 1.0), ("EMBERS", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
+/// An annular solar eclipse: a ring of fire round a black moon in a dim amber sky.
+pub fn eclipse() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/eclipse_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/eclipse_effect.hlsl").to_string(),
+        vertex: None,
+        // SIZE scales the sun and moon, CORONA the glow round them, LEVEL the whole sky.
+        defaults: map(&[("SIZE", 1.0), ("CORONA", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
+/// A cold winter dusk: a low pale sun over snowy mountains and pines, cirrus and diamond dust.
+pub fn winter() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/winter_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/winter_effect.hlsl").to_string(),
+        vertex: None,
+        // SPARKLE is the glints in the air, TREES how many pines stand along the ridge, LEVEL the whole sky.
+        defaults: map(&[("SPARKLE", 1.0), ("TREES", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
 pub fn gif(path: &Path) -> Result<EffectSrc> {
     gif::make(path)
 }

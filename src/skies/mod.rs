@@ -48,6 +48,9 @@ pub enum Effect {
     Synthwave,
     BloodMoon,
     MoonStorm,
+    Volcano,
+    Eclipse,
+    Winter,
     Gif,
     Off,
 }
@@ -67,6 +70,9 @@ impl Effect {
             Effect::Synthwave => "Synthwave",
             Effect::BloodMoon => "Blood Moon",
             Effect::MoonStorm => "Moonlit Storm",
+            Effect::Volcano => "Volcano",
+            Effect::Eclipse => "Ring of Fire Eclipse",
+            Effect::Winter => "Winter Dusk",
             Effect::Gif => "GIF",
             Effect::Off => "Off",
         }
@@ -74,7 +80,7 @@ impl Effect {
 
     /// The skies on the Skies page, in the order they are shown: the best looking first, then
     /// the ones still being worked on.
-    pub const OFFERED: [Effect; 12] = [
+    pub const OFFERED: [Effect; 15] = [
         Effect::NeoTokyo,
         Effect::Aurora,
         Effect::Synthwave,
@@ -87,6 +93,9 @@ impl Effect {
         Effect::Lanterns,
         Effect::SunsetOcean,
         Effect::MoonStorm,
+        Effect::Volcano,
+        Effect::Eclipse,
+        Effect::Winter,
     ];
 
     /// Whether the sky is one of the best looking; the rest are marked as work in progress.
@@ -114,6 +123,9 @@ impl Effect {
             Effect::Synthwave => "synthwave",
             Effect::BloodMoon => "bloodmoon",
             Effect::MoonStorm => "moonstorm",
+            Effect::Volcano => "volcano",
+            Effect::Eclipse => "eclipse",
+            Effect::Winter => "winter",
             Effect::Gif => "gif",
             Effect::Off => "off",
         }
@@ -185,6 +197,9 @@ pub(super) fn effect_source(effect: Effect, gif: Option<&Path>) -> Result<effect
         Effect::Synthwave => effects::synthwave(),
         Effect::BloodMoon => effects::blood_moon(),
         Effect::MoonStorm => effects::moon_storm(),
+        Effect::Volcano => effects::volcano(),
+        Effect::Eclipse => effects::eclipse(),
+        Effect::Winter => effects::winter(),
         Effect::Gif => match gif {
             Some(path) => effects::gif(path)?,
             None => bail!("Pick a GIF file first"),
@@ -420,6 +435,9 @@ mod tests {
             ("synthwave", super::effects::synthwave()),
             ("bloodmoon", super::effects::blood_moon()),
             ("moonstorm", super::effects::moon_storm()),
+            ("volcano", super::effects::volcano()),
+            ("eclipse", super::effects::eclipse()),
+            ("winter", super::effects::winter()),
         ] {
             super::d3d::compile(&super::effects::classic_vertex_source(&src), "main", "vs_5_0").unwrap_or_else(|e| panic!("{effect} SkyVS: {e:#}"));
             for name in names {

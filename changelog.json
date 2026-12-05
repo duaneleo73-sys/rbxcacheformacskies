@@ -1,7 +1,15 @@
 {
   "versions": [
     {
-      "version": "1.3.0",
+      "version": "1.5.0",
+      "date": "2026-12-05",
+      "changes": [
+        "Three new skies: Volcano (an erupting volcano with lava on the cone, a boiling ash column and embers in a smoky orange sky), Ring of Fire Eclipse (an annular solar eclipse with a corona) and Winter Dusk (a cold evening with a low pale sun, snowy mountains, pines, cirrus and diamond dust).",
+        "They work on Windows and on macOS."
+      ]
+    },
+    {
+      "version": "1.4.0",
       "date": "2026-12-03",
       "changes": [
         "Skies on macOS. The skies are Metal shaders for Roblox.app, compiled when the release is made and downloaded as one small zip for the sky you apply, so Xcode is not needed. GIF skies stay Windows only for now.",
