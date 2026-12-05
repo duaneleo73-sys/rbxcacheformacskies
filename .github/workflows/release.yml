@@ -175,3 +175,91 @@ jobs:
           name: v${{ env.VERSION }}
           body_path: notes.md
           files: dist/${{ env.ASSET }}
+
+  # The skies on a Mac are Metal shaders. Apple's compiler is only in Xcode, so they are made
+  # here, in two parts, and attached to the release as one zip per sky for rbxcache to download
+  # (src/skies/macos.rs). Turning the sky HLSL into Metal source needs a DirectX Shader Compiler
+  # with SPIR-V support and SPIRV-Cross, so that runs on Linux with the tools pinned below;
+  # turning the Metal source into libraries needs a Mac.
+  skies-msl:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libgtk-3-dev
+      - name: Get DirectX Shader Compiler and build SPIRV-Cross
+        run: |
+          mkdir -p tools && cd tools
+          curl -fsSL -o dxc.tgz https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2502/linux_dxc_2025_02_20.x86_64.tar.gz
+          mkdir dxc && tar -xzf dxc.tgz -C dxc
+          curl -fsSL -o spirv-cross.tgz https://github.com/KhronosGroup/SPIRV-Cross/archive/57e4efcc84112abcd426dc5ec248b5339bee04f2.tar.gz
+          mkdir sc && tar -xzf spirv-cross.tgz -C sc --strip-components=1
+          (cd sc && g++ -O1 -std=c++11 -I. -o ../spirv-cross main.cpp spirv_cross.cpp spirv_cfg.cpp spirv_cross_parsed_ir.cpp \
+            spirv_cross_util.cpp spirv_glsl.cpp spirv_msl.cpp spirv_parser.cpp spirv_reflect.cpp spirv_hlsl.cpp spirv_cpp.cpp)
+          echo "DXC=$PWD/dxc/bin/dxc" >> "$GITHUB_ENV"
+          echo "SPIRV_CROSS=$PWD/spirv-cross" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$PWD/dxc/lib" >> "$GITHUB_ENV"
+      - run: cargo build --release --locked
+      - name: Dump the sky shaders and translate them to Metal source
+        run: |
+          target/release/rbxcache skies-dump build/hlsl
+          python3 tools/skies_metal.py build/hlsl build/msl --msl-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skies-msl
+          path: build/msl
+
+  skies-metal:
+    needs: skies-msl
+    runs-on: macos-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the version
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          tag="${{ inputs.tag || github.ref_name }}"
+          if [[ "$tag" == v* && "$tag" != "v$version" ]]; then
+            echo "tag $tag does not match version $version in Cargo.toml" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: skies-msl
+          path: build/msl
+      - name: Make sure Apple's Metal compiler is there
+        run: |
+          # Recent Xcode versions keep it in a toolchain that is downloaded separately.
+          xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+          xcrun -sdk macosx metal --version
+      - name: Compile the Metal libraries
+        run: python3 tools/skies_metal.py build/msl build/mtlb --from-msl
+      - name: Bundle one zip per sky
+        run: |
+          mkdir dist
+          for folder in build/mtlb/*/; do
+            effect=$(basename "$folder")
+            # Every sky has a shader for each of the 15 sky shaders in Roblox's pack.
+            test "$(ls "$folder"*.mtlb | wc -l)" -eq 15
+            (cd "$folder" && zip -q -j "$GITHUB_WORKSPACE/dist/rbxcache-skies-metal-$VERSION-$effect.zip" ./*.mtlb)
+          done
+          ls -l dist
+      - name: Write the release notes
+        run: jq -r --arg v "$VERSION" '.versions[] | select(.version == $v) | .changes[] | "- " + .' changelog.json > notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skies-metal
+          path: dist/*.zip
+      - if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: v${{ env.VERSION }}
+          body_path: notes.md
+          files: dist/*.zip
