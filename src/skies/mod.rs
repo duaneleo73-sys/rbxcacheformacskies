@@ -51,6 +51,12 @@ pub enum Effect {
     Volcano,
     Eclipse,
     Winter,
+    BlackHole,
+    Nebula,
+    RingedPlanet,
+    Earthrise,
+    MilkyWay,
+    Pulsar,
     Gif,
     Off,
 }
@@ -73,6 +79,12 @@ impl Effect {
             Effect::Volcano => "Volcano",
             Effect::Eclipse => "Ring of Fire Eclipse",
             Effect::Winter => "Winter Dusk",
+            Effect::BlackHole => "Black Hole",
+            Effect::Nebula => "Nebula",
+            Effect::RingedPlanet => "Ringed Planet",
+            Effect::Earthrise => "Earthrise",
+            Effect::MilkyWay => "Milky Way",
+            Effect::Pulsar => "Pulsar",
             Effect::Gif => "GIF",
             Effect::Off => "Off",
         }
@@ -80,7 +92,7 @@ impl Effect {
 
     /// The skies on the Skies page, in the order they are shown: the best looking first, then
     /// the ones still being worked on.
-    pub const OFFERED: [Effect; 15] = [
+    pub const OFFERED: [Effect; 21] = [
         Effect::NeoTokyo,
         Effect::Aurora,
         Effect::Synthwave,
@@ -96,6 +108,12 @@ impl Effect {
         Effect::Volcano,
         Effect::Eclipse,
         Effect::Winter,
+        Effect::BlackHole,
+        Effect::Nebula,
+        Effect::RingedPlanet,
+        Effect::Earthrise,
+        Effect::MilkyWay,
+        Effect::Pulsar,
     ];
 
     /// Whether the sky is one of the best looking; the rest are marked as work in progress.
@@ -126,6 +144,12 @@ impl Effect {
             Effect::Volcano => "volcano",
             Effect::Eclipse => "eclipse",
             Effect::Winter => "winter",
+            Effect::BlackHole => "blackhole",
+            Effect::Nebula => "nebula",
+            Effect::RingedPlanet => "ringedplanet",
+            Effect::Earthrise => "earthrise",
+            Effect::MilkyWay => "milkyway",
+            Effect::Pulsar => "pulsar",
             Effect::Gif => "gif",
             Effect::Off => "off",
         }
@@ -200,6 +224,12 @@ pub(super) fn effect_source(effect: Effect, gif: Option<&Path>) -> Result<effect
         Effect::Volcano => effects::volcano(),
         Effect::Eclipse => effects::eclipse(),
         Effect::Winter => effects::winter(),
+        Effect::BlackHole => effects::black_hole(),
+        Effect::Nebula => effects::nebula(),
+        Effect::RingedPlanet => effects::ringed_planet(),
+        Effect::Earthrise => effects::earthrise(),
+        Effect::MilkyWay => effects::milky_way(),
+        Effect::Pulsar => effects::pulsar(),
         Effect::Gif => match gif {
             Some(path) => effects::gif(path)?,
             None => bail!("Pick a GIF file first"),
@@ -438,6 +468,12 @@ mod tests {
             ("volcano", super::effects::volcano()),
             ("eclipse", super::effects::eclipse()),
             ("winter", super::effects::winter()),
+            ("blackhole", super::effects::black_hole()),
+            ("nebula", super::effects::nebula()),
+            ("ringedplanet", super::effects::ringed_planet()),
+            ("earthrise", super::effects::earthrise()),
+            ("milkyway", super::effects::milky_way()),
+            ("pulsar", super::effects::pulsar()),
         ] {
             super::d3d::compile(&super::effects::classic_vertex_source(&src), "main", "vs_5_0").unwrap_or_else(|e| panic!("{effect} SkyVS: {e:#}"));
             for name in names {

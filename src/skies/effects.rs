@@ -194,6 +194,72 @@ pub fn winter() -> EffectSrc {
     }
 }
 
+/// A black hole bending the stars, with a glowing ring of gas.
+pub fn black_hole() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/blackhole_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/blackhole_effect.hlsl").to_string(),
+        vertex: None,
+        // SIZE scales the hole, DISK the glow of the gas round it, LEVEL the whole sky.
+        defaults: map(&[("SIZE", 1.0), ("DISK", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
+/// A nebula of glowing gas with dark dust lanes and bright stars.
+pub fn nebula() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/nebula_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/nebula_effect.hlsl").to_string(),
+        vertex: None,
+        // NEBULA is how bright the gas is, STARS the stars, LEVEL the whole sky.
+        defaults: map(&[("NEBULA", 1.0), ("STARS", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
+/// A giant ringed planet and its moons in the stars.
+pub fn ringed_planet() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/ringedplanet_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/ringedplanet_effect.hlsl").to_string(),
+        vertex: None,
+        // SIZE scales the planet and its rings, LEVEL the whole sky.
+        defaults: map(&[("SIZE", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
+/// A blue planet rising, with the sun blazing past its edge.
+pub fn earthrise() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/earthrise_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/earthrise_effect.hlsl").to_string(),
+        vertex: None,
+        // SIZE scales the planet, LEVEL the whole sky.
+        defaults: map(&[("SIZE", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
+/// The Milky Way across a dark sky, with a golden core and dust lanes.
+pub fn milky_way() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/milkyway_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/milkyway_effect.hlsl").to_string(),
+        vertex: None,
+        // BAND is how bright the galaxy is, STARS the stars, LEVEL the whole sky.
+        defaults: map(&[("BAND", 1.0), ("STARS", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
+/// A pulsar sweeping its beams across the wreckage of a star.
+pub fn pulsar() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/pulsar_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/pulsar_effect.hlsl").to_string(),
+        vertex: None,
+        // REMNANT is how bright the wreckage is, BEAMS the beams, LEVEL the whole sky.
+        defaults: map(&[("REMNANT", 1.0), ("BEAMS", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
 pub fn gif(path: &Path) -> Result<EffectSrc> {
     gif::make(path)
 }

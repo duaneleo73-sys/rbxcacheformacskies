@@ -91,6 +91,8 @@ as those that draw the classic sky, such as Rivals.
 | Blood Moon | Lantern Festival, Sunset Ocean |
 |  | Moonlit Storm |
 |  | Volcano, Ring of Fire Eclipse, Winter Dusk |
+|  | Black Hole, Nebula, Ringed Planet |
+|  | Earthrise, Milky Way, Pulsar |
 
 ![Every sky in rbxcache 1.2.0, labelled](docs/skies.jpg)
 

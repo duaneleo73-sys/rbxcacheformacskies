@@ -1,6 +1,14 @@
 {
   "versions": [
     {
+      "version": "1.6.0",
+      "date": "2026-12-05",
+      "changes": [
+        "Six space skies: Black Hole (light bent round a black hole with a glowing ring of gas), Nebula (glowing gas, dust lanes and bright stars), Ringed Planet (a giant banded planet with rings, shadows and moons), Earthrise (a blue planet with the sun blazing past its edge), Milky Way (the galaxy across a dark sky) and Pulsar (beams sweeping across the wreckage of a star).",
+        "They work on Windows and on macOS."
+      ]
+    },
+    {
       "version": "1.5.0",
       "date": "2026-12-05",
       "changes": [
