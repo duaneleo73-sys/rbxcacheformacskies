@@ -93,6 +93,7 @@ as those that draw the classic sky, such as Rivals.
 |  | Volcano, Ring of Fire Eclipse, Winter Dusk |
 |  | Black Hole, Nebula, Ringed Planet |
 |  | Earthrise, Milky Way, Pulsar |
+|  | Crimson Sky |
 
 ![Every sky in rbxcache 1.2.0, labelled](docs/skies.jpg)
 

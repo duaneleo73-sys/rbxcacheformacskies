@@ -260,6 +260,17 @@ pub fn pulsar() -> EffectSrc {
     }
 }
 
+/// A red sky at night: a huge red sun under dark crimson cloud, with rays of light.
+pub fn crimson() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/crimson_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/crimson_effect.hlsl").to_string(),
+        vertex: None,
+        // SIZE scales the sun, CLOUDS how much of the sky the cloud covers, RAYS the rays of light, LEVEL the whole sky.
+        defaults: map(&[("SIZE", 1.0), ("CLOUDS", 1.0), ("RAYS", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
 pub fn gif(path: &Path) -> Result<EffectSrc> {
     gif::make(path)
 }

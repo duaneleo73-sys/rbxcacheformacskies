@@ -1,6 +1,13 @@
 {
   "versions": [
     {
+      "version": "1.7.0",
+      "date": "2026-12-06",
+      "changes": [
+        "New sky: Crimson Sky, a red sky at night with a huge red sun, dark crimson cloud burning orange at its edges, and rays of light fanning across the sky. It works on Windows and on macOS."
+      ]
+    },
+    {
       "version": "1.6.0",
       "date": "2026-12-05",
       "changes": [

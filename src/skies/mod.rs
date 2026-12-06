@@ -57,6 +57,7 @@ pub enum Effect {
     Earthrise,
     MilkyWay,
     Pulsar,
+    Crimson,
     Gif,
     Off,
 }
@@ -85,6 +86,7 @@ impl Effect {
             Effect::Earthrise => "Earthrise",
             Effect::MilkyWay => "Milky Way",
             Effect::Pulsar => "Pulsar",
+            Effect::Crimson => "Crimson Sky",
             Effect::Gif => "GIF",
             Effect::Off => "Off",
         }
@@ -92,7 +94,7 @@ impl Effect {
 
     /// The skies on the Skies page, in the order they are shown: the best looking first, then
     /// the ones still being worked on.
-    pub const OFFERED: [Effect; 21] = [
+    pub const OFFERED: [Effect; 22] = [
         Effect::NeoTokyo,
         Effect::Aurora,
         Effect::Synthwave,
@@ -114,6 +116,7 @@ impl Effect {
         Effect::Earthrise,
         Effect::MilkyWay,
         Effect::Pulsar,
+        Effect::Crimson,
     ];
 
     /// Whether the sky is one of the best looking; the rest are marked as work in progress.
@@ -150,6 +153,7 @@ impl Effect {
             Effect::Earthrise => "earthrise",
             Effect::MilkyWay => "milkyway",
             Effect::Pulsar => "pulsar",
+            Effect::Crimson => "crimson",
             Effect::Gif => "gif",
             Effect::Off => "off",
         }
@@ -230,6 +234,7 @@ pub(super) fn effect_source(effect: Effect, gif: Option<&Path>) -> Result<effect
         Effect::Earthrise => effects::earthrise(),
         Effect::MilkyWay => effects::milky_way(),
         Effect::Pulsar => effects::pulsar(),
+        Effect::Crimson => effects::crimson(),
         Effect::Gif => match gif {
             Some(path) => effects::gif(path)?,
             None => bail!("Pick a GIF file first"),
@@ -474,6 +479,7 @@ mod tests {
             ("earthrise", super::effects::earthrise()),
             ("milkyway", super::effects::milky_way()),
             ("pulsar", super::effects::pulsar()),
+            ("crimson", super::effects::crimson()),
         ] {
             super::d3d::compile(&super::effects::classic_vertex_source(&src), "main", "vs_5_0").unwrap_or_else(|e| panic!("{effect} SkyVS: {e:#}"));
             for name in names {
