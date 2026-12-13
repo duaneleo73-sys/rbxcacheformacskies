@@ -3,65 +3,89 @@
 #else
     float clock = saturate(TIME);
 #endif
-    float t = Ease(clock);
-    float sway = t * TAU;
+    float phi = atan2(n.z, n.x);            // round the horizon, in radians
     float e = asin(clamp(n.y, -1.0, 1.0));  // elevation, in radians
     // How far one screen pixel turns the view, in radians: the width of a smooth edge.
     float pixel = max(length(fwidth(n)), 0.0002);
     float up = saturate(n.y);
     float3 sun = SunDirection();
-    float angle = acos(clamp(dot(n, sun), -1.0, 1.0));
-    float front = step(0.0, dot(n, sun));
-    float3 axis_x = normalize(float3(-sun.z, 0.0, sun.x));
-    float3 axis_y = cross(sun, axis_x);
-    float2 m = float2(dot(n, axis_x), dot(n, axis_y));   // across the sun, in radians
+    float2 flat = normalize(n.xz + 1e-5);
+    // 0 toward the sun's bearing, 1 the other way.
+    float away = 0.5 - (0.5 * dot(flat, normalize(sun.xz)));
 
-    // The dim, eerie light of an eclipse: amber round the whole horizon, teal above it, deep violet overhead.
-    float3 sky = lerp(float3(0.36, 0.20, 0.11), float3(0.05, 0.09, 0.15), smoothstep(0.0, 0.18, up));
-    sky = lerp(sky, float3(0.018, 0.028, 0.070), smoothstep(0.12, 0.80, up));
-    sky += float3(0.40, 0.32, 0.22) * 0.25 * exp(-angle / 0.22);
+    // Deep blue overhead, lighter low down.
+    float3 sky = lerp(float3(0.072, 0.095, 0.190), float3(0.020, 0.038, 0.110), smoothstep(0.04, 0.85, up));
+    // The eclipse's sunset: beyond the moon's shadow the sun is still up, so the horizon glows
+    // all the way round, most away from the sun, where the edge of the shadow is furthest off.
+    // Orange at the bottom, through a dusky rose into the blue.
+    float strength = 0.62 + (0.38 * away);
+    float low = exp(-max(e - 0.01, 0.0) / 0.065);
+    float high = exp(-max(e, 0.0) / 0.22);
+    sky += lerp(HORIZON_COLOUR, float3(0.60, 0.40, 0.65), 0.55) * 0.22 * high * strength;
+    sky = lerp(sky, HORIZON_COLOUR * 0.95, low * strength * 0.90);
+
+    // The sun's frame: x level, y up across the sky.
+    float3 ax = normalize(float3(-sun.z, 0.0, sun.x));
+    float3 ay = cross(ax, sun);
+    float radius = 0.060 * SIZE;
+
 #if !ENV
-    // A few stars come out in the dimness, none near the sun.
-    float3 grid = n * 150.0;
-    float3 box = floor(grid);
-    float3 spot = box + 0.5 + ((float3(Hash3(box), Hash3(box + 7.1), Hash3(box + 13.7)) - 0.5) * 0.5);
-    float star = step(0.985, Hash3(box + 21.3)) * (1.0 - smoothstep(0.0, 0.15, length(grid - spot)));
-    sky += star * 0.30 * smoothstep(0.25, 0.60, up) * smoothstep(0.4, 1.0, angle);
+    // A few stars and planets, steady in the dark sky, fading into the glow low down. Venus and
+    // Jupiter stand on the line of the sun's path either side of it, as they do in totality.
+    float3 stars = Stars(phi, e, pixel, 0.10, 0.08, 0.85);
+    float2 path = float2(0.906, -0.423);
+    float3 venus = normalize(sun + (((ax * path.x) + (ay * path.y)) * -0.33));
+    float3 jupiter = normalize(sun + (((ax * path.x) + (ay * path.y)) * 0.52));
+    stars += Planet(n, venus, pixel, 0.95, float3(1.00, 0.97, 0.88));
+    stars += Planet(n, jupiter, pixel, 0.70, float3(1.00, 0.92, 0.80));
+    sky += stars * STARS * smoothstep(0.03, 0.22, up);
 #endif
 
-    // A thin veil of cloud, lit amber on the side toward the sun.
-    float2 plane = n.xz / (abs(n.y) + 0.30);
-    float2 drift = float2(0.10 * sin(sway * 0.5), 0.07 * cos(sway * 0.35));
-    float veil = smoothstep(0.52, 0.85, Billow((plane * 1.6) + drift, t)) * 0.5;
-    sky = lerp(sky, float3(0.10, 0.08, 0.09) + (float3(0.70, 0.42, 0.18) * exp(-angle / 0.35)), veil * 0.6);
+    // The corona, and the moon over it.
+    float3 toward = n - sun;
+    float2 q = float2(dot(toward, ax), dot(toward, ay));
+    [branch]
+    if ((dot(n, sun) > 0.0) && (length(q) < radius * CoronaExtent()))
+    {
+        float sway = Ease(clock);
+        float spin = 0.014 * sin(sway * TAU);
+        float drift = 0.30 * sway;
+#if ENV
+        float detail = 0.0;
+#else
+        float detail = 1.0;
+#endif
+        float3 light = Corona(q, radius, pixel, spin, drift, detail);
+        // Keep the brightest of it from burning out to a flat white blob.
+        light = 1.0 - exp(-light * 1.15);
+        sky += light;
+        // The moon, a touch off the sun's centre, black but for the faintest earthshine.
+        float2 m = q - (float2(0.6, 0.8) * radius * 0.012);
+        sky = lerp(sky, float3(0.006, 0.008, 0.014), Fill(length(m) - radius, pixel));
+    }
 
-    // The sun: a disc a little bigger than the moon in front of it. The moon is a hair off
-    // centre, so the ring is thicker on one side than the other.
-    float sun_radius = 0.056 * SIZE;
-    float moon_radius = 0.050 * SIZE;
-    float2 offset = float2(0.0016, 0.0009) * SIZE;
-    float from_sun = length(m);
-    float from_moon = length(m - offset);
-    float sun_disc = Fill(from_sun - sun_radius, pixel) * front;
-    float moon_disc = Fill(from_moon - moon_radius, pixel) * front;
-    float ring = sun_disc * (1.0 - moon_disc);
-
-    // The corona: a bright rim round the ring, soft streamers reaching out and a wide glow.
-    float turn = atan2(m.y, m.x);
-    float out_of = max(from_sun - sun_radius, 0.0);
-    float streamers = 0.55 + (0.90 * Noise2(float2((turn * 7.0) + (sway * 0.3), from_sun * 24.0)));
-    float corona = (0.55 * exp(-out_of / 0.020)) + (0.22 * exp(-out_of / 0.10) * streamers) + (0.08 * exp(-angle / 0.50));
-    sky += float3(1.0, 0.66, 0.28) * corona * CORONA * front;
-
-    // The moon, black with a trace of earthshine, then the ring itself with beads of light
-    // running round it.
-    sky = lerp(sky, float3(0.008, 0.008, 0.012), moon_disc);
-    float edge = saturate((from_sun - (moon_radius - 0.002)) / ((sun_radius - moon_radius) + 0.002));
-    float beads = smoothstep(0.78, 1.0, Noise2(float2((turn * 9.0) + (sway * 0.7), 4.0)));
-    float3 fire = lerp(float3(1.0, 0.96, 0.80), float3(1.0, 0.62, 0.20), edge);
-    fire = lerp(fire, float3(1.0, 1.0, 0.95), beads * 0.7);
-    sky = lerp(sky, fire * (0.95 + (0.05 * sin(sway * 3.0))), ring);
-
-    // Dark ground below the horizon.
-    sky = lerp(sky, float3(0.030, 0.022, 0.022), Fill(e, pixel));
+    // Hills along the horizon in three ranges: the furthest pale with haze and lit by the glow,
+    // the nearest black. They follow the horizon all the way round without a seam.
+    [branch]
+    if (e < 0.07)
+    {
+        float3 glow = HORIZON_COLOUR * strength;
+        // The near land, black but for a little of the glow caught in the haze toward the hills.
+        float3 land = lerp(float3(0.008, 0.009, 0.017), lerp(float3(0.030, 0.028, 0.050), glow * 0.10, 0.3), exp(min(e, 0.0) / 0.035));
+        float cover = 1.0;
+        // Below the lowest the near land dips, only the land shows, so the ranges are skipped.
+        [branch]
+        if (e > -0.025)
+        {
+            float3 around = float3(flat, 0.0);
+            // Folded noise gives the far range sharper peaks than plain noise would.
+            float far_ridge = 0.006 + (0.055 * (1.0 - abs((2.0 * Cloud3((around * 3.0) + float3(0.0, 0.0, 5.5))) - 1.0)));
+            float mid_ridge = -0.004 + (0.040 * Cloud3((around * 3.3) + float3(0.0, 0.0, 2.7)));
+            float near_ridge = -0.020 + (0.050 * Cloud3((around * 5.2) + float3(0.0, 0.0, 9.1)));
+            sky = lerp(sky, lerp(float3(0.062, 0.058, 0.110), glow * 0.45, 0.22), Fill(e - far_ridge, pixel));
+            sky = lerp(sky, lerp(float3(0.035, 0.033, 0.066), glow * 0.25, 0.12), Fill(e - mid_ridge, pixel));
+            cover = Fill(e - near_ridge, pixel);
+        }
+        sky = lerp(sky, land, cover);
+    }
     return sky * LEVEL;
