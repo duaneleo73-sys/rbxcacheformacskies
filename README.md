@@ -90,10 +90,12 @@ as those that draw the classic sky, such as Rivals.
 | Synthwave | Shooting Stars |
 | Blood Moon | Lantern Festival, Sunset Ocean |
 |  | Moonlit Storm |
-|  | Volcano, Ring of Fire Eclipse, Winter Dusk |
+|  | Volcano, Solar Eclipse, Winter Night |
 |  | Black Hole, Nebula, Ringed Planet |
 |  | Earthrise, Milky Way, Pulsar |
 |  | Crimson Sky |
+|  | Fireworks, Hot Air Balloons, Autumn |
+|  | Rainbow, Motivation |
 
 ![Every sky in rbxcache 1.2.0, labelled](docs/skies.jpg)
 

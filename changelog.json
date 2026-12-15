@@ -1,6 +1,17 @@
 {
   "versions": [
     {
+      "version": "1.9.0",
+      "date": "2026-12-13",
+      "changes": [
+        "Five more skies from the original 2.0.0 collection: Fireworks (a city skyline and bridge under bursting fireworks), Hot Air Balloons (balloons drifting over green hills at sunrise), Autumn (red trees and falling leaves), Rainbow (a double rainbow under a storm cloud) and Motivation (lines of encouragement written across a sunset).",
+        "Neo Tokyo is the new, much bigger city: holograms over the roofs, spiral railways round the towers, a street with traffic, searchlights and overcast.",
+        "Moonlit Storm is redone with big billowing cumulus and a bright moon shining through a gap.",
+        "The eclipse and winter skies are now called Solar Eclipse and Winter Night.",
+        "All of these work on Windows and on macOS."
+      ]
+    },
+    {
       "version": "1.7.0",
       "date": "2026-12-06",
       "changes": [
