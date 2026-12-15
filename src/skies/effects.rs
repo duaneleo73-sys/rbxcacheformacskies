@@ -76,12 +76,18 @@ pub fn sakura() -> EffectSrc {
 /// A city at night round the horizon: windows and neon that come and go, in a very light rain.
 pub fn neo_tokyo() -> EffectSrc {
     EffectSrc {
-        // The city draws its rain with the rain's own functions. The glyphs are the characters
-        // on its signs, made by `skies/neotokyo_glyphs.py`.
+        // The city draws its rain with the rain's own functions (its own copy of them, so that the
+        // rain sky is left as it is). The glyphs are the characters on its signs. The holograms over
+        // the roofs, the spiral railways round the towers, the street below with its traffic, and the
+        // overcast and searchlights use the city's helpers.
         functions: [
-            include_str!("hlsl/rain_functions.hlsl"),
+            include_str!("hlsl/neotokyo_rain.hlsl"),
             include_str!("hlsl/neotokyo_glyphs.hlsl"),
             include_str!("hlsl/neotokyo_functions.hlsl"),
+            include_str!("hlsl/neotokyo_holograms.hlsl"),
+            include_str!("hlsl/neotokyo_spiral.hlsl"),
+            include_str!("hlsl/neotokyo_street.hlsl"),
+            include_str!("hlsl/neotokyo_atmosphere.hlsl"),
         ]
         .concat(),
         pixel: include_str!("hlsl/neotokyo_effect.hlsl").to_string(),
@@ -268,6 +274,66 @@ pub fn crimson() -> EffectSrc {
         vertex: None,
         // SIZE scales the sun, CLOUDS how much of the sky the cloud covers, RAYS the rays of light, LEVEL the whole sky.
         defaults: map(&[("SIZE", 1.0), ("CLOUDS", 1.0), ("RAYS", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
+/// Fireworks bursting over a city skyline at night.
+pub fn fireworks() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/fireworks_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/fireworks_effect.hlsl").to_string(),
+        vertex: None,
+        // BURSTS scales how many there are, SIZE how wide they open, SMOKE the smoke they leave,
+        // LEVEL the whole sky.
+        defaults: map(&[("BURSTS", 1.0), ("SIZE", 1.0), ("SMOKE", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
+/// Hot air balloons drifting over green hills in the light of sunrise.
+pub fn hot_air_balloons() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/balloons_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/balloons_effect.hlsl").to_string(),
+        vertex: None,
+        // BALLOONS scales how many there are, SIZE how big, MIST the mist in the valleys, LEVEL
+        // the whole sky.
+        defaults: map(&[("BALLOONS", 1.0), ("SIZE", 1.0), ("MIST", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
+/// An autumn field with red trees and leaves falling in the low sun.
+pub fn autumn() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/autumn_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/autumn_effect.hlsl").to_string(),
+        vertex: None,
+        // LEAVES is the share of places that have a leaf in them and SPEED how fast they fall,
+        // TREES scales the trees, LEVEL the whole sky.
+        defaults: map(&[("LEAVES", 0.6), ("SPEED", 1.0), ("TREES", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
+/// A double rainbow arching over green country under a storm cloud.
+pub fn rainbow() -> EffectSrc {
+    EffectSrc {
+        functions: include_str!("hlsl/rainbow_functions.hlsl").to_string(),
+        pixel: include_str!("hlsl/rainbow_effect.hlsl").to_string(),
+        vertex: None,
+        // BOW scales the rainbow, SECOND the fainter one outside it, CLOUDS the clouds, LEVEL the
+        // whole sky.
+        defaults: map(&[("BOW", 1.0), ("SECOND", 1.0), ("CLOUDS", 1.0), ("LEVEL", 1.0)]),
+    }
+}
+
+/// Lines of encouragement written across a sunset sky.
+pub fn motivation() -> EffectSrc {
+    EffectSrc {
+        // The lines and their letters, then the sky.
+        functions: [include_str!("hlsl/motivation_text.hlsl"), include_str!("hlsl/motivation_functions.hlsl")].concat(),
+        pixel: include_str!("hlsl/motivation_effect.hlsl").to_string(),
+        vertex: None,
+        // WORDS is how bright the lines are, SIZE how big, CLOUDS the clouds, LEVEL the whole sky.
+        defaults: map(&[("WORDS", 1.0), ("SIZE", 1.0), ("CLOUDS", 1.0), ("LEVEL", 1.0)]),
     }
 }
 

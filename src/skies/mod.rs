@@ -58,6 +58,11 @@ pub enum Effect {
     MilkyWay,
     Pulsar,
     Crimson,
+    Fireworks,
+    HotAirBalloons,
+    Autumn,
+    Rainbow,
+    Motivation,
     Gif,
     Off,
 }
@@ -78,8 +83,8 @@ impl Effect {
             Effect::BloodMoon => "Blood Moon",
             Effect::MoonStorm => "Moonlit Storm",
             Effect::Volcano => "Volcano",
-            Effect::Eclipse => "Ring of Fire Eclipse",
-            Effect::Winter => "Winter Dusk",
+            Effect::Eclipse => "Solar Eclipse",
+            Effect::Winter => "Winter Night",
             Effect::BlackHole => "Black Hole",
             Effect::Nebula => "Nebula",
             Effect::RingedPlanet => "Ringed Planet",
@@ -87,6 +92,11 @@ impl Effect {
             Effect::MilkyWay => "Milky Way",
             Effect::Pulsar => "Pulsar",
             Effect::Crimson => "Crimson Sky",
+            Effect::Fireworks => "Fireworks",
+            Effect::HotAirBalloons => "Hot Air Balloons",
+            Effect::Autumn => "Autumn",
+            Effect::Rainbow => "Rainbow",
+            Effect::Motivation => "Motivation",
             Effect::Gif => "GIF",
             Effect::Off => "Off",
         }
@@ -94,7 +104,7 @@ impl Effect {
 
     /// The skies on the Skies page, in the order they are shown: the best looking first, then
     /// the ones still being worked on.
-    pub const OFFERED: [Effect; 22] = [
+    pub const OFFERED: [Effect; 27] = [
         Effect::NeoTokyo,
         Effect::Aurora,
         Effect::Synthwave,
@@ -117,6 +127,11 @@ impl Effect {
         Effect::MilkyWay,
         Effect::Pulsar,
         Effect::Crimson,
+        Effect::Fireworks,
+        Effect::HotAirBalloons,
+        Effect::Autumn,
+        Effect::Rainbow,
+        Effect::Motivation,
     ];
 
     /// Whether the sky is one of the best looking; the rest are marked as work in progress.
@@ -154,6 +169,11 @@ impl Effect {
             Effect::MilkyWay => "milkyway",
             Effect::Pulsar => "pulsar",
             Effect::Crimson => "crimson",
+            Effect::Fireworks => "fireworks",
+            Effect::HotAirBalloons => "hotairballoons",
+            Effect::Autumn => "autumn",
+            Effect::Rainbow => "rainbow",
+            Effect::Motivation => "motivation",
             Effect::Gif => "gif",
             Effect::Off => "off",
         }
@@ -235,6 +255,11 @@ pub(super) fn effect_source(effect: Effect, gif: Option<&Path>) -> Result<effect
         Effect::MilkyWay => effects::milky_way(),
         Effect::Pulsar => effects::pulsar(),
         Effect::Crimson => effects::crimson(),
+        Effect::Fireworks => effects::fireworks(),
+        Effect::HotAirBalloons => effects::hot_air_balloons(),
+        Effect::Autumn => effects::autumn(),
+        Effect::Rainbow => effects::rainbow(),
+        Effect::Motivation => effects::motivation(),
         Effect::Gif => match gif {
             Some(path) => effects::gif(path)?,
             None => bail!("Pick a GIF file first"),
@@ -480,6 +505,11 @@ mod tests {
             ("milkyway", super::effects::milky_way()),
             ("pulsar", super::effects::pulsar()),
             ("crimson", super::effects::crimson()),
+            ("fireworks", super::effects::fireworks()),
+            ("hotairballoons", super::effects::hot_air_balloons()),
+            ("autumn", super::effects::autumn()),
+            ("rainbow", super::effects::rainbow()),
+            ("motivation", super::effects::motivation()),
         ] {
             super::d3d::compile(&super::effects::classic_vertex_source(&src), "main", "vs_5_0").unwrap_or_else(|e| panic!("{effect} SkyVS: {e:#}"));
             for name in names {
