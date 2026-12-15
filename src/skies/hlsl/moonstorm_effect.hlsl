@@ -10,56 +10,71 @@
     float pixel = max(length(fwidth(n)), 0.0002);
     float up = saturate(n.y);
     float3 moon = MoonDirection();
+    float3 axis_x;
+    float3 axis_y;
+    float2 m = Across(n, moon, axis_x, axis_y);
+    float front = step(0.0, dot(n, moon));
     float angle = acos(clamp(dot(n, moon), -1.0, 1.0));
-    float3 moonlight = float3(0.55, 0.62, 0.80);
+    float radius = 0.084 * SIZE;
+    float away = max(angle - radius, 0.0);
+    float3 moonlight = float3(0.75, 0.80, 0.90);
 
-    // The night: almost black overhead, a little paler and bluer low down.
-    float haze = pow(1.0 - saturate(abs(n.y)), 4.0);
-    float3 sky = lerp(float3(0.004, 0.006, 0.014), float3(0.030, 0.036, 0.052), haze);
+    // The night behind the cloud: navy, a little paler low down, with faint streaks of high cloud.
+    float3 sky = lerp(float3(0.085, 0.100, 0.130), float3(0.030, 0.040, 0.068), smoothstep(0.0, 0.9, up));
+    if (up > 0.08)
+    {
+        float wisp = smoothstep(0.52, 0.80, Fbm3((n * float3(1.3, 7.0, 1.3)) + 20.0, t * 0.5)) * smoothstep(0.10, 0.55, up);
+        sky = lerp(sky, float3(0.16, 0.19, 0.25), wisp * 0.30);
+    }
 #if !ENV
-    // A few faint stars for the gaps in the cloud, dimmed near the moon.
+    // A few faint stars for the gaps, dimmed near the moon.
     float3 grid = n * 150.0;
     float3 box = floor(grid);
-    float3 centre = box + 0.5 + ((float3(Hash3(box), Hash3(box + 7.1), Hash3(box + 13.7)) - 0.5) * 0.5);
-    float star = step(0.985, Hash3(box + 21.3)) * (1.0 - smoothstep(0.0, 0.15, length(grid - centre)));
+    float3 spot = box + 0.5 + ((float3(Hash3(box), Hash3(box + 7.1), Hash3(box + 13.7)) - 0.5) * 0.5);
+    float star = step(0.985, Hash3(box + 21.3)) * (1.0 - smoothstep(0.0, 0.15, length(grid - spot)));
     sky += star * 0.40 * smoothstep(0.08, 0.40, up) * saturate(angle / 0.7);
 #endif
 
-    // The moon: a pale disc with faint seas, a bright halo close round it and a wide, soft glow.
-    float radius = 0.045 * SIZE;
-    float3 axis_x = normalize(float3(-moon.z, 0.0, moon.x));
-    float3 axis_y = cross(moon, axis_x);
-    float2 m = float2(dot(n, axis_x), dot(n, axis_y)) / radius;
-    float face = Fill(angle - radius, pixel) * step(0.0, dot(n, moon));
-    float seas = (smoothstep(0.45, 0.75, Noise2((m * 2.4) + 3.0)) * 0.22) + (smoothstep(0.55, 0.8, Noise2((m * 6.5) + 9.0)) * 0.10);
-    float3 disc = lerp(float3(1.0, 0.98, 0.90), float3(0.62, 0.64, 0.66), seas) * (0.75 + (0.25 * sqrt(saturate(1.0 - dot(m, m)))));
-    float away = max(angle - radius, 0.0);
-    sky += moonlight * 0.34 * exp(-away / 0.05);
-    sky += moonlight * 0.10 * exp(-away / 0.22);
-    sky += moonlight * 0.04 * exp(-angle / 0.60);
-    sky = lerp(sky, disc, face);
+    // The moon: a bright disc with faint seas and a halo of light round it.
+    sky += moonlight * ((0.55 * exp(-away / 0.045)) + (0.16 * exp(-away / 0.20)) + (0.06 * exp(-angle / 0.70)));
+    float2 disc_at = m / radius;
+    float3 face_at = float3(disc_at, sqrt(saturate(1.0 - dot(disc_at, disc_at))));
+    float seas = 0.0;
+    if (angle < radius * 1.2)
+    {
+        seas = smoothstep(0.45, 0.62, Fbm3((face_at * 2.2) + 5.0, 0.0));
+    }
+    float3 disc = float3(1.0, 0.99, 0.93) * (1.0 - (0.16 * seas)) * (0.88 + (0.12 * face_at.z));
+    sky = lerp(sky, disc * 1.12, Fill(angle - radius, pixel) * front);
 
-    // The cloud deck, seen from below: it crowds together toward the horizon.
-    float2 plane = n.xz / (abs(n.y) + 0.30);
-    float2 drift = float2(0.12 * sin(sway * 0.5), 0.08 * cos(sway * 0.35));
-    float2 deck = (plane * 0.95) + drift;
-    float body = Billow(deck, t);
-    // The moon lights the cloud from its side of the sky: look a step toward it, and where the
-    // cloud thins that way the edge faces the light and is silvered.
-    float2 toward = normalize(moon.xz + 1e-5);
-    float lit = saturate(((body - Billow(deck + (toward * 0.10), t)) * 6.0) + 0.35);
-    float low = 0.37 - (0.14 * (CLOUDS - 1.0));
-    float thick = smoothstep(low, low + 0.22, body);
-    // The rim: the thin, soft part of the cloud where the light shows through.
-    float rim = thick * (1.0 - smoothstep(low + 0.10, low + 0.42, body));
+    // The cloud. Where it thins toward the moon the edge is silvered, so look a step that way: if
+    // the cloud is thinner there, this edge faces the light.
+    float d0 = Cloud(n, t);
+    float3 toward = moon - (n * dot(n, moon));
+    float low = 0.47 - (0.10 * (CLOUDS - 1.0));
+    float d1 = d0;
+    float grain = 0.0;
+    if (d0 > low - 0.05)
+    {
+        d1 = Cloud(normalize(n + (normalize(toward + 1e-5) * 0.08)), t);
+        grain = Noise3((n * float3(28.0, 34.0, 28.0)) + 5.0) - 0.5;
+    }
+    // A gap around the moon, so that it shines out between the clouds.
+    float gap = 0.15 + (0.85 * smoothstep(radius * 1.1, radius * 2.8, angle));
+    float thick = smoothstep(low, low + 0.045, d0) * gap;
+    float core = smoothstep(low, low + 0.35, d0);
+    float lit = saturate(0.45 + ((d0 - d1) * 7.0) + (grain * 0.45));
+    lit *= lerp(1.0, lit, 0.5);
     float closeness = exp(-angle / 0.55);
-    float3 dark = float3(0.012, 0.014, 0.022);
-    float3 silver = float3(0.34, 0.38, 0.46);
-    float3 cloud = lerp(dark, silver, saturate(lit * (0.30 + (0.70 * closeness))));
-    cloud += moonlight * rim * exp(-angle / 0.16) * 1.1;
-    cloud += float3(0.02, 0.025, 0.035) * haze;
-
-    float flash = 0.0;
+    float3 dark = float3(0.014, 0.017, 0.023);
+    float3 silver = float3(0.66, 0.68, 0.72);
+    float3 cloud = lerp(dark, silver, saturate((saturate(lit * (0.30 + (0.70 * closeness))) * (1.0 - (0.55 * core))) + (0.06 * (1.0 - core))));
+    // The moon shows through the thin parts and lights the whole bank near it.
+    cloud += moonlight * (1.0 - core) * exp(-angle / 0.14) * 0.6;
+    cloud += moonlight * exp(-angle / 0.30) * 0.05;
+    // A thin bright rim along the edge of the cloud that faces the moon.
+    float rim = smoothstep(low, low + 0.012, d0) * (1.0 - smoothstep(low + 0.02, low + 0.10, d0));
+    cloud += moonlight * rim * saturate(lit * 1.5) * (0.20 + (0.80 * closeness)) * 0.55;
 #if !ENV
     // Sheet lightning inside the cloud. Where it strikes depends on where the camera is, so the
     // whole map does not flash at once, and each strike is in its own part of the sky.
@@ -71,21 +86,17 @@
     float pick = step(0.72, Hash1(beat + 4.2));
     float swell = sin(PI * saturate(age / 0.45));
     swell *= swell;
-    flash = pick * swell * LIGHTNING * (0.40 + (0.60 * smoothstep(0.30, 0.90, clock)));
+    float flash = pick * swell * LIGHTNING * (0.40 + (0.60 * smoothstep(0.30, 0.90, clock)));
     float bearing = Hash1(beat + 8.3) * TAU;
-    float3 strike = normalize(float3(cos(bearing), 0.45, sin(bearing)));
+    float3 strike = normalize(float3(cos(bearing), 0.30, sin(bearing)));
     float glow = pow(saturate(dot(n, strike)), 3.0);
-    cloud += float3(0.55, 0.62, 0.90) * flash * (0.08 + (0.45 * glow)) * (0.30 + thick);
+    cloud += float3(0.55, 0.62, 0.90) * flash * (0.10 + (0.55 * glow)) * (0.30 + core);
     sky += float3(0.30, 0.36, 0.55) * flash * 0.10 * glow * (1.0 - thick);
 #endif
-    sky = lerp(sky, cloud, thick * 0.96);
+    // Low down the cloud sinks into darkness.
+    cloud *= 0.25 + (0.75 * smoothstep(-0.02, 0.20, e));
+    sky = lerp(sky, cloud, thick * 0.97);
 
-    // A thin, higher veil over the rest, catching a little of the moon.
-    float veil = smoothstep(0.58, 0.88, Billow((plane * 2.4) + 40.0 - drift, t * 0.7)) * 0.30 * CLOUDS;
-    sky = lerp(sky, float3(0.05, 0.06, 0.08) + (moonlight * 0.20 * exp(-angle / 0.30)), veil);
-
-    // Below the horizon, dark ground under a low mist.
-    sky = lerp(sky, float3(0.006, 0.007, 0.010), Fill(e, pixel));
-    float mist = exp(-max(e + 0.01, 0.0) / 0.05) * 0.40;
-    sky = lerp(sky, float3(0.050, 0.060, 0.080) + (moonlight * 0.10 * exp(-angle / 0.5)), saturate(mist));
+    // Black below the horizon.
+    sky = lerp(sky, float3(0.004, 0.005, 0.007), Fill(e, pixel));
     return sky * LEVEL;
