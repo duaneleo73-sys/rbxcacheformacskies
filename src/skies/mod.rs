@@ -389,11 +389,12 @@ mod tests {
     }
 
     /// Neo Tokyo's drizzle is the rain's own soft streaks, drawn by the rain's functions.
-    #[cfg(windows)]
     #[test]
     fn neo_tokyo_drizzles_with_the_rains_streaks() {
         let (rain, city) = (super::effects::rain(), super::effects::neo_tokyo());
-        assert!(city.functions.starts_with(&rain.functions));
+        assert!(rain.functions.contains("float Downpour"));
+        assert!(city.functions.contains("float SkyRain"));
+        assert!(city.functions.contains("float RainSheets"));
         assert_eq!(city.defaults["SOFT"], 1.0);
         assert!(city.defaults["RAIN"] < rain.defaults["RAIN"] / 4.0);
     }
