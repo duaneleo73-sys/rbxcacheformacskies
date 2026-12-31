@@ -144,7 +144,7 @@ pub fn seconds(body: &[u8]) -> Option<f32> {
         };
         let last = body.windows(4).rposition(|w| w == b"OggS")?;
         let samples = i64::from_le_bytes(body.get(last + 6..last + 14)?.try_into().ok()?);
-        return (rate > 0 && samples > 0).then(|| samples as f32 / rate as f32);
+        return (rate > 0 && samples > 0).then_some(samples as f32 / rate as f32);
     }
     use rodio::Source;
     let decoder = rodio::Decoder::try_from(Cursor::new(body.to_vec())).ok()?;

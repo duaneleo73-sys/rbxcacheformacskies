@@ -170,7 +170,7 @@ pub fn blob_dir(dir: &Path) -> PathBuf {
 fn temporary_blob_dir(dir: &Path) -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     {
-        return (Store::default_dir().as_deref() == Some(dir)).then(|| PathBuf::from("/private/tmp/Roblox/rbx-storage"));
+        (Store::default_dir().as_deref() == Some(dir)).then(|| PathBuf::from("/private/tmp/Roblox/rbx-storage"))
     }
     #[cfg(not(target_os = "macos"))]
     {
