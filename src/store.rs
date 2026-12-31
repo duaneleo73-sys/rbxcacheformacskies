@@ -138,6 +138,19 @@ fn blob_path(blobs: &Path, id_hex: &str) -> PathBuf {
     blobs.join(&id_hex[..2]).join(id_hex)
 }
 
+fn find_blob_path_in(blobs: &Path, temporary_blobs: Option<&Path>, id_hex: &str) -> PathBuf {
+    let path = blob_path(blobs, id_hex);
+    if let Some(temporary_blobs) = temporary_blobs {
+        let temporary = blob_path(temporary_blobs, id_hex);
+        if matches!(std::fs::metadata(&path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+            && std::fs::metadata(&temporary).is_ok_and(|metadata| metadata.is_file())
+        {
+            return temporary;
+        }
+    }
+    path
+}
+
 /// The folder holding the blob files of the cache whose index is in `dir`.
 /// It normally sits beside the index. Sober on Linux may keep it under the
 /// Flatpak cache folder instead, so that is used when the sibling is absent.
@@ -151,6 +164,18 @@ pub fn blob_dir(dir: &Path) -> PathBuf {
     match sober {
         Some(path) if dir.ends_with("data/sober/appData") && path.is_dir() => path,
         _ => beside,
+    }
+}
+
+fn temporary_blob_dir(dir: &Path) -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        return (Store::default_dir().as_deref() == Some(dir)).then(|| PathBuf::from("/private/tmp/Roblox/rbx-storage"));
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = dir;
+        None
     }
 }
 
@@ -210,6 +235,7 @@ fn read_head(path: &Path) -> std::io::Result<Vec<u8>> {
 pub struct Store {
     pub dir: PathBuf,
     blobs: PathBuf,
+    temporary_blobs: Option<PathBuf>,
     conn: Connection,
 }
 
@@ -235,11 +261,11 @@ impl Store {
         let flags = if write { OpenFlags::SQLITE_OPEN_READ_WRITE } else { OpenFlags::SQLITE_OPEN_READ_ONLY };
         let conn = Connection::open_with_flags(&db, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX).with_context(|| format!("opening {}", db.display()))?;
         conn.busy_timeout(Duration::from_secs(5))?;
-        Ok(Self { dir: dir.to_path_buf(), blobs: blob_dir(dir), conn })
+        Ok(Self { dir: dir.to_path_buf(), blobs: blob_dir(dir), temporary_blobs: temporary_blob_dir(dir), conn })
     }
 
     pub fn blob_path(&self, id: &Id) -> PathBuf {
-        blob_path(&self.blobs, &hex(id))
+        find_blob_path_in(&self.blobs, self.temporary_blobs.as_deref(), &hex(id))
     }
 
     /// Lists every entry. `progress(done, total)` reports the on-disk blobs being classified.
@@ -274,12 +300,12 @@ impl Store {
             let handles: Vec<_> = on_disk
                 .chunks(chunk)
                 .map(|part| {
-                    let (entries, done, blobs) = (&entries, &done, &self.blobs);
+                    let (entries, done, blobs, temporary_blobs) = (&entries, &done, &self.blobs, &self.temporary_blobs);
                     s.spawn(move || {
                         let mut out = Vec::with_capacity(part.len());
                         for &i in part {
                             let e = &entries[i];
-                            let path = blob_path(blobs, &e.id_hex);
+                            let path = find_blob_path_in(blobs, temporary_blobs.as_deref(), &e.id_hex);
                             let d = match read_head(&path) {
                                 Ok(head) => {
                                     let len = std::fs::metadata(&path).map_or(e.size, |m| m.len());
@@ -714,6 +740,28 @@ pub fn format_time_ms(ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blob_path_uses_temporary_copy_only_when_sibling_is_absent() {
+        let dir = std::env::temp_dir().join(format!("rbxcache-blob-path-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let primary = dir.join("primary");
+        let temporary = dir.join("temporary");
+        let id = "b3bbb6fde22f4c1ce6b7f196e4d84060";
+        let temporary_path = blob_path(&temporary, id);
+        std::fs::create_dir_all(temporary_path.parent().unwrap()).unwrap();
+        std::fs::write(&temporary_path, b"temporary").unwrap();
+
+        assert_eq!(find_blob_path_in(&primary, Some(&temporary), id), temporary_path);
+
+        let primary_path = blob_path(&primary, id);
+        std::fs::create_dir_all(primary_path.parent().unwrap()).unwrap();
+        std::fs::write(&primary_path, b"primary").unwrap();
+        assert_eq!(find_blob_path_in(&primary, Some(&temporary), id), primary_path);
+        assert_eq!(find_blob_path_in(&primary, None, id), primary_path);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn clearing_removes_the_cache_and_nothing_else() {
