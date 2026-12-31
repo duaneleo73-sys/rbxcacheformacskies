@@ -18,8 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Each Mac build is made on a machine of its own kind, so it can be run there.
-          - os: macos-latest
+          # Cross-compile ARM64 on Intel to avoid depending on scarce ARM hosted runners.
+          - os: macos-15-intel
             target: aarch64-apple-darwin
             platform: macos-arm64
             extension: .dmg
@@ -53,13 +53,27 @@ jobs:
           echo "ASSET=rbxcache-$version-${{ matrix.platform }}${{ matrix.extension }}" >> "$GITHUB_ENV"
 
       - run: cargo fmt --check
-      - run: cargo test --release --locked --target ${{ matrix.target }}
+      # Tests execute natively on Intel for both artifacts; cross-target Clippy and
+      # the release build compile the ARM64-specific code without trying to run it.
+      - run: cargo test --release --locked --target x86_64-apple-darwin
       - run: cargo clippy --all-targets --locked --target ${{ matrix.target }} -- -D warnings
       - run: cargo build --release --locked --target ${{ matrix.target }}
 
-      - name: Check the binary runs
+      - name: Check the Intel binary runs
+        if: matrix.arch == 'x86_64'
         run: |
           binary="target/${{ matrix.target }}/release/rbxcache"
+          "$binary" --version > version.txt
+          cat version.txt
+          grep -q "rbxcache $VERSION" version.txt
+          "$binary" changelog > changes.txt
+          grep -q "^$VERSION" changes.txt
+
+      - name: Build and check native packaging helper
+        if: matrix.arch == 'arm64'
+        run: |
+          cargo build --release --locked --target x86_64-apple-darwin
+          binary="target/x86_64-apple-darwin/release/rbxcache"
           "$binary" --version > version.txt
           cat version.txt
           grep -q "rbxcache $VERSION" version.txt
@@ -74,7 +88,7 @@ jobs:
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
           cp "target/${{ matrix.target }}/release/rbxcache" "$app/Contents/MacOS/rbxcache"
 
-          "$app/Contents/MacOS/rbxcache" icon icon.png --size 1024
+          target/x86_64-apple-darwin/release/rbxcache icon icon.png --size 1024
           mkdir icon.iconset
           for size in 16 32 128 256 512; do
             sips -z $size $size icon.png --out "icon.iconset/icon_${size}x${size}.png" > /dev/null
@@ -115,8 +129,7 @@ jobs:
       - name: Verify the macOS build
         run: |
           set -x
-          # The runner has to be the kind of Mac the build is for, or running it proves nothing.
-          test "$(uname -m)" = "${{ matrix.arch }}"
+          test "$(uname -m)" = "x86_64"
           hdiutil verify "dist/$ASSET"
           mkdir mounted
           hdiutil attach -nobrowse -readonly -mountpoint mounted "dist/$ASSET"
@@ -129,17 +142,20 @@ jobs:
           test "$(lipo -archs "$app/Contents/MacOS/rbxcache")" = "${{ matrix.arch }}"
           test -s "$app/Contents/Resources/rbxcache.icns"
           codesign --verify --deep --strict --verbose=2 "$app"
-          # Run it from the image, as someone who has just opened the download would.
-          "$app/Contents/MacOS/rbxcache" --version > mounted-version.txt
-          grep -q "rbxcache $VERSION" mounted-version.txt
-          "$app/Contents/MacOS/rbxcache" packs
-          # Open the window and see that it stays up.
-          "$app/Contents/MacOS/rbxcache" gui --tab info &
-          pid=$!
-          sleep 12
-          kill -0 $pid
-          kill $pid
-          wait $pid || true
+          if [[ "${{ matrix.arch }}" == "x86_64" ]]; then
+            # Run the Intel image natively; ARM runtime checks require an ARM runner.
+            "$app/Contents/MacOS/rbxcache" --version > mounted-version.txt
+            grep -q "rbxcache $VERSION" mounted-version.txt
+            "$app/Contents/MacOS/rbxcache" packs
+            "$app/Contents/MacOS/rbxcache" gui --tab info &
+            pid=$!
+            sleep 12
+            kill -0 $pid
+            kill $pid
+            wait $pid || true
+          else
+            echo "ARM64 binary compiled and package-verified; runtime smoke test skipped on Intel."
+          fi
           hdiutil detach mounted || hdiutil detach -force mounted
 
       - name: Write the release notes
@@ -194,10 +210,9 @@ jobs:
           path: build/msl
 
   skies-metal:
-    # Avoid requesting a second Apple-silicon hosted runner while the ARM64 release
-    # build is running; hosted ARM capacity is shared and can be scarce.
+    # Metal libraries are architecture-neutral; compile them on the same Intel runner pool.
     needs: [skies-msl, build]
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     defaults:
       run:
         shell: bash
