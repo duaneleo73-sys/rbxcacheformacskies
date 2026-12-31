@@ -4656,7 +4656,7 @@ impl App {
     /// What the app is busy with, if anything: a short title, a sentence of
     /// what that work is doing, and, when it can be measured, how far along it is.
     fn busy(&self) -> Option<(String, String, Option<f32>)> {
-        let fraction = |(done, total): (usize, usize)| (total > 0).then(|| done as f32 / total as f32);
+        let fraction = |(done, total): (usize, usize)| (total > 0).then_some(done as f32 / total as f32);
         if self.clearing.is_some() {
             Some((
                 "Clearing the cache".into(),
