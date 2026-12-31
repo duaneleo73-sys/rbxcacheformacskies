@@ -529,8 +529,10 @@ from content, such as `Animation`, are not supported.
 
 Entries live in the `files` table of `rbx-storage.db`. Anything up to 7,000
 bytes is stored inline in the `content` column; larger entries are files at
-`rbx-storage\<first two hex digits>\<id>`. Asset bodies and cached redirects
-are wrapped in an `RBXH` header:
+`rbx-storage\<first two hex digits>\<id>`. For the default macOS cache, if a
+blob is not beside the index, rbxcache also checks
+`/private/tmp/Roblox/rbx-storage`. Asset bodies and cached redirects are wrapped
+in an `RBXH` header:
 
 ```
 "RBXH" | u32 version | u32 urlLen | url | u8 flag | u32 httpStatus
