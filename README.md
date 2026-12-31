@@ -39,11 +39,11 @@ Windows, macOS and Linux. The cache is looked for in the client's own folder:
 | macOS | `~/Library/Roblox` |
 | Linux (Sober) | `~/.var/app/org.vinegarhq.Sober/data/sober/appData` |
 
-Pass `--dir <folder>` to use another one. Development and testing so far have
-been on Windows. Each release is built and unit-tested in CI on Apple silicon,
-an Intel Mac and Linux, and on the two Macs the app is also opened from its
-disk image; but the macOS and Linux builds have not been run against a real
-cache.
+Pass `--dir <folder>` to use another one. Development and testing began on
+Windows. CI builds both macOS release architectures on Intel Macs: tests and a
+GUI smoke test run natively on Intel, while the Apple silicon binary is
+cross-compiled and checked as a package but not run. Neither macOS build has
+been tested against a real cache.
 
 It is lightweight by construction. Nothing runs inside Roblox and nothing sits
 between it and its servers, so there is nothing to cost frames or add lag: a
@@ -140,15 +140,13 @@ cache.
 
 ## Getting it
 
-Download the file for your platform from the releases page. Each name carries
+Download the disk image for your Mac from the releases page. Each name carries
 the version, shown here as `<version>`:
 
 | Platform | File |
 | --- | --- |
-| Windows | `rbxcache-<version>-windows-x86_64.exe` |
 | macOS, Apple silicon (M1 and later) | `rbxcache-<version>-macos-arm64.dmg` |
 | macOS, Intel | `rbxcache-<version>-macos-x86_64.dmg` |
-| Linux | `rbxcache-<version>-linux-x86_64` |
 
 On macOS, open the disk image and drag rbxcache to Applications. The app is
 signed ad hoc, not with an Apple developer certificate, so macOS refuses to
@@ -157,8 +155,6 @@ open it the first time. Either run
 then go to System Settings > Privacy & Security and press Open Anyway (on
 macOS 14 and earlier, right-clicking the app and choosing Open also works).
 For the command line, the binary is `rbxcache.app/Contents/MacOS/rbxcache`.
-
-On Linux, make the file executable first with `chmod +x`.
 
 Or build it:
 
